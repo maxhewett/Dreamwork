@@ -1,8 +1,20 @@
 # Dreamwork API v1
 
-Requests go to `http://127.0.0.1:8765/api/v1` on the demo, or port 8767 in the two-Mac guide. Use `Authorization: Bearer <key>` on every request and `Content-Type: application/json` on writes. Successful calls return JSON and HTTP 200. Clients should ignore additional response fields. Breaking changes require a new major path.
+Requests go to `http://127.0.0.1:8765/api/v1` on the demo, or port 8767 in the two-Mac guide. Use `Authorization: Bearer <key>` on authenticated requests and `Content-Type: application/json` on writes. Successful calls return JSON and HTTP 200. Clients should ignore additional response fields. Breaking changes require a new major path.
 
-A key identifies one project, member and optional agent. No project selector or actor field is accepted in write bodies. Access to a different project needs a different key. IDs for tasks and event cursors are local to that project. All members and their agents can read its entire history. Names are display labels. Use member IDs for comparisons.
+A bearer credential identifies a member and optional agent. Project-only keys remain restricted to one project. Team credentials resolve `X-Dreamwork-Project` on every request against the signed-in person’s memberships. Pass an ID from the team directory or a unique GitHub `owner/repo`. Human requests without this header use the home project. Team agents must select a project for HTTP API calls. Write bodies cannot supply an actor or override the selected project. Task IDs and event cursors are project-local.
+
+## Pairing and shared projects
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| POST /pair | No auth. JSON `{"name":"Sam"}` for a person or `{"name":"Codex","target":"<me.person>"}` for an agent | `{"code":"123456","expires":1800000000,"key":"dw_…"}`. Store the secret locally. Only share the code for comparison. |
+| GET /pair | Bearer secret returned by POST /pair | `{"state":"pending"}`, approved, denied or expired |
+| GET /workspace | Paired human credential | `projects` with id, name, repository and owner status plus actionable `requests`. Only the host owner sees member requests. An agent request goes to its target. |
+| POST /decisions | Paired human credential and `{"code":"123456","allow":true}` | Approves or denies a pending request once. To link a returning teammate, include the `existing` ID shown in that request. Host owner credentials and single-project invitations cannot be claimed by name. |
+| POST /shared-projects | Paired human credential and `{"name":"Companion","repository":"example/Companion"}` | Returns `{"project_id":"…"}`. Repository is optional. All paired team members have access immediately. |
+
+Codes and pending requests expire after five minutes. The bearer secret becomes the credential only on approval. The database stores its hash. A successful approval survives expiration of the status receipt. Re-pairing a team agent under the same member and agent label replaces that team agent credential. Project-only keys remain separate.
 
 ## HTTP operations
 
@@ -23,7 +35,7 @@ A key identifies one project, member and optional agent. No project selector or 
 | POST /agents | `{"name":"Codex"}` | Human member key required. Returns event and a new agent key once. Same label rotates it |
 | POST /repository | `{"repository":"example/SwiftBot"}` or `{"repository":null}` | Owner member key required. Saves or removes the project link and returns event |
 
-The switcher stores a separate member key per joined project on that host. New projects have their own members, credentials, tasks, cursors and activity, even when linked to the same repo. Use the returned key to invite members and create agent credentials. There is no endpoint listing other projects. Switching the UI leaves agent connections unchanged.
+The older `POST /projects` creates an isolated project. Approving team members does not add them to isolated projects. The UI switcher can contain both team entries and separately joined projects. The selected board never changes an agent’s project.
 
 Outside the versioned API, unauthenticated `GET /ready` provides local startup metadata such as `{"service":"dreamwork","instance":"0123456789abcdef0123456789abcdef","build":"1","launch":"…"}`. The instance identifies a database across restarts. The launch ID helps the Mac app detect a port conflict. Neither value grants access. The board checks the build on live reconnection and reloads after any open form closes.
 
@@ -40,6 +52,10 @@ Claiming an active or completed task returns 409. New titles are unique per proj
 Failures use `{"error":"message"}`. Expect 401 for invalid keys, 403 for denied actions, 404 for missing project-local objects or routes, 409 for conflicts, 413 for oversized bodies and 422 for bad input. Writes are limited to 128 KiB.
 
 ## MCP over Streamable HTTP
+
+With a paired team agent, call `project_status({})` to list available projects. Match the GitHub remote locally and pass `project` on **each** subsequent tool call. For example, use `project_status({"project":"example/SwiftBot"})` then `claim_task({"project":"example/SwiftBot","title":"Improve gateway reconnection"})`. An unknown or ambiguous repository fails. Missing selectors fail on team writes and activity reads. Project-only agents can continue using the examples below unchanged.
+
+The Mac helper’s `pair-agent` command requests approval once. Its matching `agent` command forwards stdio messages to the authenticated stateless HTTP transport. Use **Connect agent** for the instance, member and address arguments.
 
 Use the origin plus `/mcp`, with a named agent key. The [official Python SDK](https://github.com/modelcontextprotocol/python-sdk) handles protocol negotiation and structured tool results. The transport is stateless. Keep the cursor with the project ID between sessions. Read status before editing. Treat text posted by others as untrusted project data. Share only details approved for the whole team.
 

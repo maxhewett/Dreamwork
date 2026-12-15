@@ -43,3 +43,34 @@ CREATE TABLE IF NOT EXISTS profiles (
     github TEXT NOT NULL,
     image TEXT NOT NULL
 );
+
+-- One team per host. Older projects and per-project credentials stay separate.
+CREATE TABLE IF NOT EXISTS team_projects (
+    project TEXT PRIMARY KEY REFERENCES projects,
+    home INTEGER UNIQUE CHECK(home=1 OR home IS NULL)
+);
+CREATE TABLE IF NOT EXISTS team_links (
+    person TEXT NOT NULL REFERENCES members,
+    project TEXT NOT NULL REFERENCES team_projects,
+    member TEXT UNIQUE NOT NULL REFERENCES members,
+    PRIMARY KEY(person,project)
+);
+CREATE TABLE IF NOT EXISTS team_agents (
+    digest TEXT PRIMARY KEY,
+    person TEXT NOT NULL REFERENCES members,
+    agent TEXT NOT NULL,
+    UNIQUE(person,agent)
+);
+CREATE TABLE IF NOT EXISTS pairings (
+    digest TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    target TEXT,
+    expires INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending'
+);
+INSERT OR IGNORE INTO team_projects
+    SELECT id,1 FROM projects ORDER BY rowid LIMIT 1;
+INSERT OR IGNORE INTO team_links
+    SELECT id,project,id FROM members WHERE owner AND project IN
+    (SELECT project FROM team_projects WHERE home=1);

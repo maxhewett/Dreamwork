@@ -11,9 +11,11 @@ struct Setup: View {
   @ObservedObject var model: Workspace
   @State var values: Configuration
   @State var login: Bool
+  @State private var advanced = false
   var body: some View {
     VStack(spacing: 18) {
-      Image(systemName: "cloud.fill").font(.system(size: 44)).foregroundStyle(.purple.gradient)
+      Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 76, height: 76)
+        .accessibilityLabel("Dreamwork")
       Text(model.board == nil ? "Welcome to Dreamwork" : "Connection settings")
         .font(.system(size: 28, weight: .semibold, design: .serif))
       Picker("Mode", selection: $values.mode) {
@@ -22,25 +24,48 @@ struct Setup: View {
       }.pickerStyle(.segmented).labelsHidden()
       Group {
         if values.mode == .host {
-          Text("This Mac stores the shared projects. Keep it awake while teammates are working.")
+          Text(
+            "This Mac hosts your projects from the menu bar. Keep it awake while teammates are working."
+          )
           if !model.connection.initialized {
             TextField("Your name", text: $values.name)
             TextField("First project", text: $values.project)
           } else {
             Label("Existing workspace saved on this Mac", systemImage: "checkmark.circle.fill")
           }
+          TextField(
+            "Public URL · optional",
+            text: Binding(get: { values.publicURL ?? "" }, set: { values.publicURL = $0 }))
+          Text("Using a tunnel? Enter its HTTPS address. Leave blank for local use.").font(.caption)
+            .foregroundStyle(.secondary)
         } else {
-          Text(
-            "Enter a trusted SSH destination or leave it blank to use a local server or existing tunnel. Sign in with your invitation next."
-          )
-          TextField("SSH destination  ·  user@host.local", text: $values.host)
-          if values.usesSSH {
-            LabeledContent("Host port") {
-              TextField("8767", text: $values.remotePort).frame(width: 88)
+          Text("Connect to your team’s server, then request access with your name.")
+          TextField(
+            values.sshMode == true || (values.sshMode == nil && model.settings.usesSSH)
+              ? "SSH destination · user@host.local" : "dreamwork.example.com", text: $values.host)
+        }
+        DisclosureGroup("Advanced", isExpanded: $advanced) {
+          if values.mode == .client {
+            Toggle(
+              "Use SSH forwarding",
+              isOn: Binding(
+                get: { values.sshMode ?? values.usesSSH },
+                set: {
+                  values.sshMode = $0
+                  values.host = ""
+                }))
+            if values.usesSSH {
+              LabeledContent("Host port") {
+                TextField("8767", text: $values.remotePort).frame(width: 88)
+              }
             }
+            Text("For a local service or existing tunnel, leave the address empty.").font(.caption)
+              .foregroundStyle(.secondary)
+          }
+          if !values.remote {
+            LabeledContent("Local port") { TextField("8767", text: $values.port).frame(width: 88) }
           }
         }
-        LabeledContent("Local port") { TextField("8767", text: $values.port).frame(width: 88) }
         Divider()
         Toggle("Open at login", isOn: $login)
         Toggle("Automatically install signed updates from GitHub", isOn: $values.automatic)
@@ -59,6 +84,10 @@ struct Setup: View {
           model.configuring ? "Save settings" : values.mode == .host ? "Start hosting" : "Connect"
         ) {
           Task {
+            if values.sshMode == nil && model.settings.host != values.host {
+              values.sshMode = false
+            }
+            values.normalize()
             await model.start(values)
             if model.board != nil && login != model.login { model.setLogin(login) }
           }
@@ -111,12 +140,21 @@ struct DreamworkApp: App {
   @StateObject var model = Workspace.shared
   @Environment(\.openWindow) private var openWindow
   func bringForward() {
+    NSApp.unhide(nil)
     openWindow(id: "workspace")
     NSApp.activate(ignoringOtherApps: true)
   }
   var body: some Scene {
     Window("Dreamwork", id: "workspace") {
       Dashboard(model: model)
+        .onChange(of: model.board != nil, initial: true) { _, ready in
+          let hosting = ready && model.settings.mode == .host
+          NSApp.setActivationPolicy(hosting ? .accessory : .regular)
+          if hosting && model.minimizeHost {
+            model.minimizeHost = false
+            NSApp.hide(nil)
+          }
+        }
     }.defaultSize(width: 1230, height: 820)
       .commands {
         CommandGroup(replacing: .appSettings) {
@@ -127,12 +165,15 @@ struct DreamworkApp: App {
           Button("Check for Updates…") { Task { await model.check() } }
         }
       }
-    MenuBarExtra("Dreamwork", systemImage: "cloud.fill") {
+    MenuBarExtra(isInserted: .constant(model.settings.mode == .host)) {
       Text("Dreamwork " + model.version)
       if model.board != nil {
         Text(
           model.settings.mode == .host
             ? "Hosting on port " + model.settings.port : "Client on port " + model.settings.port)
+      }
+      if model.requestCount > 0 {
+        Button("Review requests (\(model.requestCount))") { bringForward() }
       }
       Button("Open Dreamwork") { bringForward() }
       Button("Connection Settings…") {
@@ -140,8 +181,14 @@ struct DreamworkApp: App {
         model.configuring = model.board != nil
       }
       if let url = model.connection.endpoint {
-        Button("Copy MCP URL") { model.copy(url.appendingPathComponent("mcp").absoluteString) }
+        Button("Copy MCP URL") {
+          let base = URL(string: model.settings.published) ?? url
+          model.copy(base.appendingPathComponent("mcp").absoluteString)
+        }
         if model.settings.mode == .host {
+          if !model.settings.published.isEmpty {
+            Button("Copy team URL") { model.copy(model.settings.published) }
+          }
           Button("Copy SSH destination") {
             model.copy(NSUserName() + "@" + ProcessInfo.processInfo.hostName)
           }
@@ -159,6 +206,16 @@ struct DreamworkApp: App {
       if !model.updateStatus.isEmpty { Text(model.updateStatus) }
       Divider()
       Button("Quit Dreamwork") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    } label: {
+      Image(nsImage: Self.menuIcon).accessibilityLabel("Dreamwork")
+      if model.requestCount > 0 { Text(String(model.requestCount)) }
     }
   }
+  private static let menuIcon: NSImage = {
+    let image = NSImage(contentsOf: Bundle.main.url(forResource: "Menu", withExtension: "svg")!)!
+    image.size = NSSize(width: 21, height: 21)
+    image.isTemplate = true
+    return image
+  }()
+
 }

@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from .team import Team, agent_names, directory
 from .models import (
     Activity,
     Claim,
@@ -36,6 +37,9 @@ class Actor:
     owner: bool
     agent: str | None = None
 
+    person: str | None = None
+    admin: bool = False
+
     def public(self):
         return {"id": self.id, "name": self.name, "agent": self.agent}
 
@@ -56,7 +60,7 @@ def issue_key(db, member, agent=None):
     return key
 
 
-def member(db, project, name, owner=False):
+def member(db, project, name, owner=False, *, issue=True):
     actor = Actor(project, uuid4().hex, name, owner)
     try:
         db.execute(
@@ -65,7 +69,7 @@ def member(db, project, name, owner=False):
         )
     except sqlite3.IntegrityError:
         raise Problem(409, "That member name is taken.") from None
-    return actor, issue_key(db, actor.id)
+    return actor, issue_key(db, actor.id) if issue else None
 
 
 def record(db, actor, kind, **data):
@@ -99,7 +103,7 @@ def warnings(items):
     return conflicts
 
 
-class Store:
+class Store(Team):
     def __init__(self, path):
         self.path = Path(path)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -124,18 +128,69 @@ class Store:
             )
             actor, key = member(db, pid, owner.name, True)
             record(db, actor, "created_project", name=project.name, repository=repo.repository)
+            if not db.execute("SELECT 1 FROM team_projects").fetchone():
+                db.execute("INSERT INTO team_projects VALUES(?,1)", (pid,))
+                db.execute("INSERT INTO team_links VALUES(?,?,?)", (actor.id, pid, actor.id))
             return key
 
-    def authenticate(self, key):
+    def authenticate(self, key, project=None):
         with self.transaction() as db:
+            # Project-only agents never inherit the scope of the member who issued the key.
             row = db.execute(
-                """SELECT project,id,name,owner,agent FROM credentials
-                                JOIN members ON member=id WHERE digest=?""",
-                (digest(key),),
+                """SELECT m.*, c.agent, l.person
+                FROM credentials c JOIN members m ON c.member=m.id
+                LEFT JOIN team_links l ON m.id=l.person AND m.id=l.member AND c.agent IS NULL
+                WHERE c.digest=?
+                UNION ALL SELECT m.*, a.agent,a.person FROM team_agents a
+                JOIN members m ON m.id=a.person WHERE a.digest=?""",
+                (digest(key), digest(key)),
             ).fetchone()
             if not row:
                 raise Problem(401, "Invalid or missing project key.")
-            return Actor(row["project"], row["id"], row["name"], bool(row["owner"]), row["agent"])
+            actor = Actor(
+                row["project"],
+                row["id"],
+                row["name"],
+                bool(row["owner"]),
+                row["agent"],
+                row["person"],
+                bool(row["person"] and row["owner"]),
+            )
+            return self.resolve(db, actor, project) if project is not None else actor
+
+    def resolve(self, db, actor, selector):
+        if selector == actor.project:
+            return actor
+        if not actor.person:
+            raise Problem(403, "This credential only grants access to its original project.")
+        rows = db.execute(
+            """SELECT m.* FROM team_links l JOIN members m ON m.id=l.member
+            JOIN projects p ON p.id=l.project WHERE l.person=? AND
+            (p.id=? OR lower(p.repository)=lower(?))""",
+            (actor.person, selector, selector),
+        ).fetchall()
+        if len(rows) != 1:
+            raise Problem(
+                404, "Choose a shared project by its exact ID or unique owner/repository."
+            )
+        m = rows[0]
+        return Actor(
+            m["project"],
+            m["id"],
+            m["name"],
+            bool(m["owner"]),
+            actor.agent,
+            actor.person,
+            actor.admin,
+        )
+
+    def select_project(self, actor, selector):
+        with self.transaction() as db:
+            return self.resolve(db, actor, selector)
+
+    def projects(self, actor):
+        with self.transaction() as db:
+            return {"projects": directory(db, actor.person)}
 
     def create_project(self, actor, project):
         actor.require_member(owner=True)
@@ -206,13 +261,7 @@ class Store:
             items = tasks(db, actor.project)
             me = asdict(actor)
             if actor.agent is None:
-                me["agents"] = [
-                    row[0]
-                    for row in db.execute(
-                        "SELECT agent FROM credentials WHERE member=? AND agent IS NOT NULL ORDER BY agent",
-                        (actor.id,),
-                    )
-                ]
+                me["agents"] = agent_names(db, actor.id)
             return dict(
                 project=dict(project),
                 me=me,
@@ -293,9 +342,7 @@ class Store:
                 # always records the actual caller, regardless of the selection.
                 if partner := fields.get("partner"):
                     actor.require_member()
-                    if not db.execute(
-                        "SELECT 1 FROM credentials WHERE member=? AND agent=?", (actor.id, partner)
-                    ).fetchone():
+                    if partner not in agent_names(db, actor.id):
                         raise Problem(422, "Choose one of your own connected agents.")
                     task["assignee"]["agent"] = partner
             elif action != "created":

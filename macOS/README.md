@@ -1,6 +1,16 @@
 # Dreamwork for Mac
 
-Use [the two-Mac guide](../README.md#use-the-mac-app-on-two-macs) for first launch. Both roles use the same app. The bundled Python service listens only on loopback. An SSH client forwards its own loopback port to the host. Web-only clients can use the same tunnel. The app never enables Remote Login or changes your SSH settings.
+Use [the two-Mac guide](../README.md#use-the-mac-app-on-two-macs) for first launch. Both roles use the same app. The bundled Python service listens only on loopback.
+
+## Network options
+
+**Cloudflare Tunnel or a reverse proxy** — In the host menu, open **Connection Settings**. Enter the exact external address in **Public URL**, for example `https://team.example.com`. Save to restart the bundled service. Point the tunnel at `http://127.0.0.1:8767` or the selected local port. Keep the original public Host header. Leave Cloudflare’s [HTTP Host Header override](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/#httphostheader) blank unless setting it to that exact public hostname. The board, live stream and MCP use the same hostname. Use HTTPS externally. The app does not install or configure a tunnel.
+
+A 400 “Invalid host header” means the incoming hostname is outside the allowlist. Check the host version, saved URL and any tunnel host override. A 403 “Invalid origin” means the browser origin differs. The public URL accepts a single DNS hostname over HTTPS on the standard port. Empty keeps loopback-only host checks. For a source host use `serve --port 8767 --public-url https://team.example.com` or set `DREAMWORK_PUBLIC_URL`. Incoming forwarded headers cannot add hosts.
+
+**SSH** — On the client, confirm your trusted server and authorized key-based forwarding in Terminal. Choose **Connect to a host → Advanced → Use SSH forwarding** and enter the SSH alias or `user@host.local`. Both ports default to 8767. With an existing tunnel, leave the address blank and set the local port. Dreamwork never enables Remote Login or changes SSH settings. For the seeded pilot leave the address blank and enter 8765.
+
+**Access** — The sign-in page, readiness metadata and pairing request form are reachable through a configured tunnel. The board still requires approval or a key. Deny unexpected requests and verify codes over a trusted channel. Additional interactive proxy login pages can prevent the app and MCP helper from connecting.
 
 ## Local builds
 
@@ -15,11 +25,11 @@ DREAMWORK_TEST_SERVICE=dist/Dreamwork.app/Contents/MacOS/dreamwork-service .venv
 
 The output is `dist/Dreamwork.app` for the build machine’s architecture. Tests use disposable copies, signing keys and databases on this Mac. They exercise two roles on loopback, real WebKit, the bundled service, signed updates and rollback. The test suite does not change login items, access GitHub Releases or require a second Mac.
 
-The app keeps its files in `~/Library/Application Support/Dreamwork/`. The host stores `workspace.sqlite3` and the first `owner.key`. Both roles store connection settings, a local service log and per-instance member keys in `projects-*.json`. Keys are plaintext in user-only files. Protect the account and its backups. Quit the app and back up the entire directory before moving a host or making database changes. Never share that directory with clients.
+The app keeps its files in `~/Library/Application Support/Dreamwork/`. The host stores `workspace.sqlite3` and the first `owner.key`. Both roles keep local settings and per-instance session files in `projects-*.json`. Remote session files are separated by hostname. The agent helper keeps per-connection keys in `agents/` and prints only the comparison code when pairing. Keys are plaintext in user-only files. Protect the account and its backups. Quit the app and back up the entire directory before moving a host or making database changes. Never share that directory with clients.
 
 ## Automatic updates
 
-The first-run toggle defaults on. **Connection Settings** can turn it off. The status and **Check for Updates** are in the cloud menu. Checks start after connection and recur every four hours. For the private repository, install `gh` at `/opt/homebrew/bin/gh` or `/usr/local/bin/gh` and run `gh auth login` once on each Mac with read access to `maxhewett/Dreamwork`. Only the updater uses the CLI. If no release is accessible, the current app keeps working.
+The first-run toggle defaults on. **Connection Settings** can turn it off. The host menu displays the update status. Clients have **Check for Updates** in the app menu. Checks start after connection and recur every four hours. For the private repository, install `gh` at `/opt/homebrew/bin/gh` or `/usr/local/bin/gh` and run `gh auth login` once on each Mac with read access to `maxhewett/Dreamwork`. Only the updater uses the CLI. If no release is accessible, the current app keeps working.
 
 Each Mac looks for an architecture-specific signed manifest on the latest GitHub Release. A higher build number triggers archive download. The updater verifies Ed25519, SHA-256, bundle identity, build number, pinned key, macOS code signature and the service startup command. It waits for local forms to close, swaps the complete app in a writable folder, then relaunches. A failed launch request swaps the old app back. This does not recover from a later crash or reverse a database migration.
 

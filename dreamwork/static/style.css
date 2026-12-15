@@ -1695,3 +1695,130 @@ form select {
     max-width: calc(92vw - 227px);
   }
 }
+
+.choice {
+  justify-content: space-between;
+  gap: 9px;
+}
+.choice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.choice svg {
+  transition: transform 0.18s;
+  color: var(--muted);
+}
+.choice[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.choice[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+#partner {
+  width: 100%;
+  margin-top: 6px;
+}
+.choices {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  color: var(--ink);
+  box-shadow:
+    0 14px 38px #21143325,
+    0 2px 8px #2114330a;
+  animation: choiceIn 0.15s ease-out;
+}
+@keyframes choiceIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.choices [role='option'] {
+  font-size: 13px;
+  font-weight: 530;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.choices [aria-selected='false'] svg {
+  visibility: hidden;
+}
+.choices [aria-selected='true'] {
+  color: var(--accent);
+  font-weight: 650;
+}
+.choices [role='option']:focus-visible,
+.choices [role='option']:hover {
+  background: var(--tint);
+}
+.quiet .choices {
+  animation: none;
+}
+#requests {
+  position: fixed;
+  z-index: 12;
+  right: 4%;
+  top: calc(var(--bar) + 12px);
+  width: min(360px, 92vw);
+}
+.request {
+  padding: 20px;
+  box-shadow: 0 16px 55px #20174024;
+  border: 1px solid var(--line);
+  animation: choiceIn 0.2s ease-out;
+}
+.request p {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.request .muted {
+  font-size: 13px;
+}
+.match,
+.pairCode {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  font-size: 20px;
+}
+.pairCode {
+  display: block;
+  text-align: center;
+  font-size: 38px;
+  background: var(--tint);
+  border-radius: 18px;
+  padding: 12px;
+  margin: 20px 0;
+}
+#loginMode {
+  margin-top: 4px;
+  min-height: 32px;
+}
+#pairStatus {
+  text-align: center;
+  color: var(--muted);
+}
+dialog summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 540;
+}
+dialog details code {
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}

@@ -141,3 +141,14 @@ def overlap(left: list[str], right: list[str]) -> list[str]:
             elif y.startswith(x):
                 result.add(b)
     return sorted(result)
+
+
+class Pair(Person):
+    # Only agents target a specific, already signed-in member.
+    target: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
+
+
+class Decision(Input):
+    code: str = Field(pattern="^[0-9]{6}$")
+    allow: bool
+    existing: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")

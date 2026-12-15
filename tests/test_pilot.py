@@ -92,9 +92,9 @@ class Pilot(unittest.IsolatedAsyncioTestCase):
         self.proc.terminate()
         self.proc.wait(timeout=10)
 
-    def post(self, route, key, code=200, **data):
+    def post(self, route, key, expected_status=200, **data):
         r = self.http.post("/api/v1/" + route, json=data, headers=headers(key))
-        self.assertEqual(r.status_code, code, r.text)
+        self.assertEqual(r.status_code, expected_status, r.text)
         return r.json()
 
     async def test_workflow(self):

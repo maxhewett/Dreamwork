@@ -14,10 +14,38 @@ struct Configuration: Codable, Equatable {
   var port = "8767"
   var remotePort = "8767"
   var automatic = true
+  var publicURL: String?
+  var sshMode: Bool? = false
+  var published: String {
+    let raw = (publicURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+  }
+  var usesSSH: Bool { mode == .client && !host.isEmpty && (sshMode ?? !host.hasPrefix("https://")) }
+  var remote: Bool { mode == .client && !usesSSH && !host.isEmpty }
+  var local: URL {
+    if remote, let url = URL(string: host) { return url }
+    return URL(string: "http://127.0.0.1:\(Int(port) ?? 0)")!
+  }
+  mutating func normalize() {
+    host = host.trimmingCharacters(in: .whitespacesAndNewlines)
+    if remote {
+      host = host.lowercased()
+      if !host.contains("://") { host = "https://" + host }
+      if host.hasSuffix("/") { host.removeLast() }
+    }
+  }
+  func sessionName(_ instance: String) -> String {
+    let prefix = remote ? "\(local.host ?? "")-" : ""
+    return "projects-\(prefix)\(instance).json"
+  }
 
-  var local: URL { URL(string: "http://127.0.0.1:\(Int(port) ?? 0)")! }
-  var usesSSH: Bool { mode == .client && !host.isEmpty }
   func validate() throws {
+    let address = mode == .host ? published : remote ? host : ""
+    if !address.isEmpty
+      && address.wholeMatch(of: #/https://(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}/#) == nil
+    {
+      throw Failure("Use an HTTPS address without a path, such as https://dreamwork.example.com.")
+    }
     for value in usesSSH ? [port, remotePort] : [port] {
       guard let number = Int(value), (1024...65535).contains(number), String(number) == value else {
         throw Failure("Choose a port between 1024 and 65535.")
@@ -118,7 +146,10 @@ final class Connection {
           throw Failure("Could not create your first project. Check the names and the service log.")
         }
       }
-      _ = try spawn(service, base + ["serve", "--port", config.port], launch: launch)
+      _ = try spawn(
+        service,
+        base + ["serve", "--port", config.port]
+          + (config.published.isEmpty ? [] : ["--public-url", config.published]), launch: launch)
     } else if config.usesSSH {
       let forwarding = "127.0.0.1:\(config.port):127.0.0.1:\(config.remotePort)"
       _ = try spawn(
@@ -130,13 +161,14 @@ final class Connection {
         ], launch: launch)
     }
     var request = URLRequest(url: config.local.appendingPathComponent("ready"))
-    request.timeoutInterval = 1
+    request.timeoutInterval = config.remote ? 6 : 1
     request.cachePolicy = .reloadIgnoringLocalCacheData
-    for _ in 0..<80 {
+    for _ in 0..<(config.remote ? 2 : 80) {
       try await Task.sleep(for: .milliseconds(180))
       if child?.isRunning == false { break }
       guard let (bytes, response) = try? await URLSession.shared.data(for: request),
-        response.url == request.url, let ready = try? JSONDecoder().decode(Ready.self, from: bytes),
+        (response as? HTTPURLResponse)?.statusCode == 200, response.url == request.url,
+        let ready = try? JSONDecoder().decode(Ready.self, from: bytes),
         ready.service == "dreamwork", ready.instance.wholeMatch(of: /[a-f0-9]{32}/) != nil
       else { continue }
       if config.mode == .host && ready.launch != launch { break }
@@ -147,7 +179,9 @@ final class Connection {
     throw Failure(
       config.mode == .host
         ? "The host could not start. Check whether the port is already in use."
-        : "Cannot reach Dreamwork. Check the host, ports and your trusted SSH key. Test ssh in Terminal first."
+        : config.remote
+          ? "Cannot reach Dreamwork. Check the HTTPS address and the public URL in the host’s connection settings."
+          : "Cannot reach Dreamwork. Check the host, ports and your trusted SSH key. Test ssh in Terminal first."
     )
   }
 

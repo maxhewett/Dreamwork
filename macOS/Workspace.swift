@@ -16,6 +16,8 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
   @Published var configuring = false
   @Published var loginNotice = ""
   @Published var offline = false
+  @Published var requestCount = 0
+  var minimizeHost = false
   private var pending: URL?
   private var membershipFile: URL?
   private var lastCheck = Date.distantPast
@@ -52,6 +54,9 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
         if board != nil && (!connection.alive || reconnecting) {
           await restore()
         }
+        if settings.mode == .host && board != nil && !offline {
+          await checkInbox()
+        }
         if settings.automatic && board != nil && !updating && !offline {
           if pending != nil {
             await install()
@@ -61,6 +66,21 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
         }
       }
     }
+  }
+  private func checkInbox() async {
+    guard let url = connection.endpoint,
+      let key = try? String(contentsOf: connection.ownerFile, encoding: .utf8)
+    else { return }
+    var request = URLRequest(url: url.appendingPathComponent("api/v1/workspace"))
+    request.timeoutInterval = 3
+    request.setValue(
+      "Bearer " + key.trimmingCharacters(in: .whitespacesAndNewlines),
+      forHTTPHeaderField: "Authorization")
+    guard let (bytes, _) = try? await URLSession.shared.data(for: request),
+      let content = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+      let items = content["requests"] as? [[String: Any]]
+    else { return }
+    requestCount = items.count
   }
   func shutdown() {
     stopping = true
@@ -94,6 +114,7 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
     do {
       try config.validate()
       if board != nil && config.mode == settings.mode && config.host == settings.host
+        && config.published == settings.published && config.usesSSH == settings.usesSSH
         && config.port == settings.port && config.remotePort == settings.remotePort
       {
         try savePrivate(JSONEncoder().encode(config), to: configFile)
@@ -103,13 +124,14 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
         return
       }
       board?.configuration.userContentController.removeScriptMessageHandler(forName: "membership")
+      minimizeHost = config.mode == .host && (board == nil || settings.mode != .host)
       board = nil
       membershipFile = nil
       configuring = false
       settings = config
       let ready = try await connection.connect(config)
       try savePrivate(JSONEncoder().encode(config), to: configFile)
-      let vault = connection.folder.appendingPathComponent("projects-\(ready.instance).json")
+      let vault = connection.folder.appendingPathComponent(config.sessionName(ready.instance))
       membershipFile = vault
       var session = try? Data(contentsOf: vault)
       if session == nil && config.mode == .host {
@@ -129,6 +151,7 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
               const initial=JSON.parse(new TextDecoder().decode(bytes));
               if(initial.active){
                   sessionStorage.setItem('dreamwork',initial.active);
+                  if(initial.current)sessionStorage.setItem('dreamwork.current',initial.current);
                   sessionStorage.setItem('dreamwork.projects',JSON.stringify(initial.entries));
               }
           }
@@ -159,7 +182,7 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
     defer { busy = false }
     do {
       let ready = try await connection.connect(settings)
-      guard membershipFile?.lastPathComponent == "projects-\(ready.instance).json" else {
+      guard membershipFile?.lastPathComponent == settings.sessionName(ready.instance) else {
         connection.stop()
         board = nil
         reconnecting = false
@@ -175,7 +198,8 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
     guard let url = action.request.url else { return decisionHandler(.cancel) }
-    if url.scheme == "http", url.host == "127.0.0.1", url.port == settings.local.port,
+    if url.scheme == settings.local.scheme, url.host == settings.local.host,
+      url.port == settings.local.port,
       action.targetFrame?.isMainFrame == true
     {
       return decisionHandler(.allow)
@@ -193,8 +217,10 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
     _ controller: WKUserContentController, didReceive message: WKScriptMessage
   ) {
     let origin = message.frameInfo.securityOrigin
-    guard message.webView === board, message.frameInfo.isMainFrame, origin.host == "127.0.0.1",
-      origin.port == settings.local.port, let vault = membershipFile
+    guard message.webView === board, message.frameInfo.isMainFrame,
+      origin.host == settings.local.host, origin.protocol == settings.local.scheme,
+      settings.remote ? [0, 443].contains(origin.port) : origin.port == settings.local.port,
+      let vault = membershipFile, JSONSerialization.isValidJSONObject(message.body)
     else { return }
     do {
       let bytes = try JSONSerialization.data(withJSONObject: message.body)

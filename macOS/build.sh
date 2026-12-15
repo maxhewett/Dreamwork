@@ -8,6 +8,7 @@ if [[ "${1:-}" != "--reuse-service" ]]; then ./macOS/freeze.sh; fi
 cp dist/dreamwork-service "$app/Contents/MacOS/"
 cp macOS/Info.plist "$app/Contents/"
 cp macOS/Update.pub "$app/Contents/Resources/"
+sed -e "/<rect /d" -e "s/viewBox=\"0 0 40 40\"/viewBox=\"3 2 34 34\"/" dreamwork/static/mark.svg > "$app/Contents/Resources/Menu.svg"
 xcrun swiftc -module-cache-path build/XcodeCache -target "$(uname -m)-apple-macos15.0" \
     -enable-bare-slash-regex -parse-as-library macOS/*.swift -o "$app/Contents/MacOS/Dreamwork"
 mkdir -p build/Dreamwork.iconset

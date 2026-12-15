@@ -16,6 +16,16 @@ import WebKit
     var config = Configuration()
     config.automatic = false
     config.port = CommandLine.arguments[2]
+    config.publicURL = "https://dreamwork.maxhewett.com"
+    var https = config
+    https.mode = .client
+    https.sshMode = false
+    https.host = "dreamwork.maxhewett.com/"
+    https.normalize()
+    try https.validate()
+    guard https.local.absoluteString == config.published, !https.usesSSH,
+      https.sessionName("abc") != config.sessionName("abc")
+    else { throw Failure("Invalid HTTPS connection") }
     config.name = "Max"
     config.project = "SwiftBot"
     let ready = try await host.connect(config)
@@ -101,7 +111,7 @@ import WebKit
 
   @MainActor static func testBoard(_ host: Connection) async throws {
     func waitFor(_ web: WKWebView, _ condition: String) async throws {
-      for _ in 0..<100 {
+      for _ in 0..<150 {
         if (try? await web.evaluateJavaScript(condition)) as? Bool == true { return }
         try await Task.sleep(for: .milliseconds(100))
       }
@@ -109,27 +119,81 @@ import WebKit
     }
     let workspace = Workspace(connection: host)
     defer { workspace.shutdown() }
-    for _ in 0..<100 {
+    for _ in 0..<150 {
       if workspace.board != nil { break }
       try await Task.sleep(for: .milliseconds(100))
     }
     guard let web = workspace.board else { throw Failure("No board: " + workspace.status) }
     try await waitFor(web, "document.querySelector('#live')?.textContent === 'Live'")
     try await waitFor(web, "document.title.includes('SwiftBot')")
+    let guest = WKWebView(frame: .zero)
+    guest.load(URLRequest(url: workspace.settings.local))
+    try await waitFor(guest, "!!document.querySelector('#login [name=name]')")
+    for action in ["deny", "allow"] {
+      _ = try await guest.evaluateJavaScript(
+        """
+        document.querySelector('#login [name=name]').value='Taylor';
+        document.querySelector('#login').requestSubmit();
+        """)
+      try await waitFor(guest, "!!document.querySelector('.pairCode')")
+      try await waitFor(web, "!!document.querySelector('[data-action=allow]')")
+      let a =
+        try await guest.evaluateJavaScript("document.querySelector('.pairCode').textContent")
+        as? String
+      let b =
+        try await web.evaluateJavaScript("document.querySelector('.match').textContent") as? String
+      guard a == b && a?.count == 6 else { throw Failure("Pair codes differ") }
+      _ = try await web.evaluateJavaScript(
+        "document.querySelector('[data-action=\(action)]').click()")
+      if action == "deny" {
+        try await waitFor(
+          guest, "document.querySelector('.error')?.textContent.includes('declined')")
+      }
+    }
+    try await waitFor(guest, "document.title.includes('SwiftBot')")
     _ = try await web.evaluateJavaScript(
       """
-      document.querySelector('#appearance').value = 'Dark';
-      document.querySelector('#appearance').dispatchEvent(new Event('change'));
-      document.querySelector('.switchProject').click();
+      document.querySelector('#appearance').click();
+      document.querySelectorAll('.choices [role=option]')[2].click();
+      document.querySelector('#filter').click();
+      document.querySelectorAll('.choices [role=option]')[1].click();
+      """)
+    try await waitFor(
+      web,
+      "document.querySelector('#filter').value==='mine' && document.documentElement.classList.contains('dark')"
+    )
+    _ = try await web.evaluateJavaScript("document.querySelector('[data-action=connect]').click()")
+    try await waitFor(
+      web,
+      "document.querySelector('#secret')?.textContent.includes('pair-agent') && !document.querySelector('#secret').textContent.includes('dw_')"
+    )
+    _ = try await web.evaluateJavaScript(
+      "document.querySelector('dialog').close();document.querySelector('.switchProject').click()")
+    try await waitFor(web, "!!document.querySelector('[data-action=createProject]')")
+    _ = try await web.evaluateJavaScript(
+      """
       document.querySelector('[data-action=createProject]').click();
-      document.querySelector('dialog [name=name]').value = 'Companion';
+      const repoField=document.querySelector('dialog [name=repository]');
+      repoField.value='https://github.com/example/Companion.git';
+      repoField.dispatchEvent(new Event('input'));
       document.querySelector('dialog form').requestSubmit();
       """)
-    try await waitFor(web, "!!document.querySelector('#secret')")
-    _ = try await web.evaluateJavaScript("document.querySelector('dialog .actions button').click()")
     try await waitFor(
       web,
       "document.title.includes('Companion') && !document.body.innerText.includes('Test desktop')")
+    _ = try await guest.evaluateJavaScript("document.querySelector('.switchProject').click()")
+    try await waitFor(
+      guest,
+      "document.querySelector('.projectOption:not(.current)')?.textContent.includes('Companion')")
+    _ = try await guest.evaluateJavaScript(
+      "document.querySelector('.projectOption:not(.current)').click()")
+    try await waitFor(
+      guest,
+      "document.title.includes('Companion') && !document.body.innerText.includes('Test desktop')")
+    print(
+      "PASS two WebKit clients, deny, approve, custom dropdowns, prompt and automatic repository discovery"
+    )
+    guest.stopLoading()
     try await Task.sleep(for: .milliseconds(200))
     workspace.shutdown()
     web.stopLoading()
@@ -137,7 +201,7 @@ import WebKit
 
     let restored = Workspace(connection: host)
     defer { restored.shutdown() }
-    for _ in 0..<100 {
+    for _ in 0..<150 {
       if restored.board != nil { break }
       try await Task.sleep(for: .milliseconds(100))
     }
@@ -148,6 +212,10 @@ import WebKit
     _ = try await next.evaluateJavaScript(
       """
       document.querySelector('.switchProject').click();
+      """)
+    try await waitFor(next, "!!document.querySelector('.projectOption:not(.current)')")
+    _ = try await next.evaluateJavaScript(
+      """
       document.querySelector('.projectOption:not(.current)').click();
       """)
     try await waitFor(

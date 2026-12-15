@@ -1,24 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const main = $('main'),
   modal = $('dialog');
-const appearance = document.createElement('select');
-appearance.id = 'appearance';
-appearance.setAttribute('aria-label', 'Appearance');
-for (const choice of ['System', 'Light', 'Dark']) appearance.add(new Option(choice, choice));
-appearance.value = localStorage.getItem('dreamwork.appearance') || 'System';
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-function applyAppearance() {
-  document.documentElement.classList.toggle(
-    'dark',
-    appearance.value === 'Dark' || (appearance.value === 'System' && systemDark.matches),
-  );
-}
-appearance.onchange = () => {
-  localStorage.setItem('dreamwork.appearance', appearance.value);
-  applyAppearance();
-};
-systemDark.addEventListener('change', applyAppearance);
-applyAppearance();
 modal.addEventListener('close', () => {
   if (!modal.open) {
     draftTask = null;
@@ -61,13 +43,34 @@ function esc(s) {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 }
+const appearance = document.createElement('button');
+appearance.id = 'appearance';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyAppearance() {
+  document.documentElement.classList.toggle(
+    'dark',
+    appearance.value === 'Dark' || (appearance.value === 'System' && systemDark.matches),
+  );
+}
+choice(
+  appearance,
+  'Appearance',
+  { System: 'System', Light: 'Light', Dark: 'Dark' },
+  localStorage.getItem('dreamwork.appearance') || 'System',
+  () => {
+    localStorage.setItem('dreamwork.appearance', appearance.value);
+    applyAppearance();
+  },
+);
+systemDark.addEventListener('change', applyAppearance);
+applyAppearance();
 const btn = (action, label, cls = '', id = '') =>
   `<button type="button" data-action="${action}" data-id="${id}" class="${cls}">${label}</button>`;
 const link = (url, label) =>
   `<a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${label}</a>`;
 const labels = { active: 'In progress', handoff: 'Handoff', open: 'Open', done: 'Done' };
 const pages = { overview: 'Overview', activity: 'Activity', members: 'Members' };
-let key = sessionStorage.getItem('dreamwork'),
+let key = sessionStorage.getItem('dreamwork') || localStorage.getItem('dreamwork.paired'),
   data,
   events = [],
   filter = 'all',
@@ -102,17 +105,82 @@ function toast(text) {
   timer = setTimeout(() => ($('#toast').hidden = true), 4500);
 }
 
-// The server never lists other projects. Each entry is an independent member key.
+let activeProject = sessionStorage.getItem('dreamwork.current') || null;
 const projects = new Map(
   JSON.parse(sessionStorage.getItem('dreamwork.projects') || '[]').map((p) => [p.id, p]),
 );
+let inbox = [];
 function saveSession() {
   const entries = [...projects.values()];
   sessionStorage.setItem('dreamwork.projects', JSON.stringify(entries));
-  if (key) sessionStorage.setItem('dreamwork', key);
-  else sessionStorage.removeItem('dreamwork');
-  window.webkit?.messageHandlers?.membership?.postMessage({ entries, active: key || '' });
+  if (key) {
+    sessionStorage.setItem('dreamwork', key);
+    sessionStorage.setItem('dreamwork.current', activeProject);
+  } else {
+    sessionStorage.removeItem('dreamwork');
+    sessionStorage.removeItem('dreamwork.current');
+    localStorage.removeItem('dreamwork.paired');
+  }
+  window.webkit?.messageHandlers?.membership?.postMessage({
+    entries,
+    active: key || '',
+    current: activeProject || '',
+  });
 }
+function renderInbox() {
+  const panel = $('#requests');
+  const inline = $('#agentRequests');
+  const first = inbox[0];
+  panel.hidden = !first;
+  if (!first) {
+    panel.innerHTML = '';
+    if (inline) inline.innerHTML = '';
+    return;
+  }
+  const message = first.target
+    ? 'wants to act as your agent on all team projects. Approving replaces any team agent with this name.'
+    : first.existing
+      ? 'wants another device to sign in as this existing member, including access to their claims and all team projects.'
+      : 'wants to join all current and future team projects.';
+  const html = `<section class="request panel"><div class="row"><img src="/mark.svg" width="26" height="26" alt=""><strong>${first.target ? 'Agent pairing' : 'Join request'}${inbox.length > 1 ? ' · ' + inbox.length + ' waiting' : ''}</strong></div>
+    <p><strong>${esc(first.name)}</strong> ${message}</p>
+    <p class="muted">Verify this code with the requester before approving.</p>
+    <div class="row between"><strong class="match">${esc(first.code)}</strong><div class="row">${btn('deny', 'Deny', '', first.code)}${btn('allow', first.existing ? 'Link device' : 'Allow', 'primary', first.code)}</div></div></section>`;
+  panel.innerHTML = html;
+  if (inline) inline.innerHTML = html;
+}
+let teamQuery = 0;
+async function syncTeam() {
+  if (!data?.me.person) return;
+  const token = key,
+    query = ++teamQuery;
+  const result = await api('workspace');
+  if (key !== token || query !== teamQuery || !data?.me.person) return;
+  let changed = false;
+  for (const p of result.projects) {
+    const entry = { ...p, member: data.me.name, team: true, key };
+    if (JSON.stringify(entry) !== JSON.stringify(projects.get(p.id))) {
+      projects.set(p.id, entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    saveSession();
+    if ($('.projectList')) projectList();
+  }
+  if (JSON.stringify(inbox) !== JSON.stringify(result.requests)) {
+    inbox = result.requests;
+    renderInbox();
+  }
+}
+function pollTeam() {
+  syncTeam().catch(() => {});
+}
+setInterval(pollTeam, 4000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pollTeam();
+});
+
 function projectList() {
   const rows = [...projects.values()]
     .map(
@@ -120,29 +188,32 @@ function projectList() {
         p,
       ) => `<button class="projectOption ${p.id === data.project.id ? 'current' : ''}" data-action="switch" data-id="${esc(p.id)}">
     <span class="monogram">${esc(p.name.slice(0, 1).toUpperCase())}</span>
-    <span><strong>${esc(p.name)}</strong><small>${esc(p.member)} · ${p.owner ? 'Owner' : 'Member'}${p.repository ? ' · ' + esc(p.repository) : ''}</small></span>
+    <span><strong>${esc(p.name)}</strong><small>${p.team ? 'Team' : 'Private'} · ${esc(p.member)}${p.repository ? ' · ' + esc(p.repository) : ''}</small></span>
     ${icon(p.id === data.project.id ? 'done' : 'arrow', 18)}</button>`,
     )
     .join('');
   show(
     'Switch project',
     `<div class="projectList">${rows}</div>
-  <div class="actions">${btn('join', 'Join with key')}${data.me.owner ? btn('createProject', icon('plus') + 'New project', 'primary') : ''}</div>`,
+  <div class="actions">${btn('join', 'Join with key', 'link')}${data.me.person || data.me.owner ? btn('createProject', icon('plus') + 'New project', 'primary') : ''}</div>`,
   );
 }
-async function openProject(candidate) {
-  // Check the entire snapshot before dropping a working connection or clearing a draft.
-  const oldKey = key;
-  const next = await api('status', null, candidate);
+async function openProject(candidate, selector = null) {
+  const oldKey = key,
+    previous = activeProject;
+  const next = await api('status', null, candidate, selector);
   if (next.me.agent) throw new Error('Use a member key, not an agent key.');
   const since = Math.max(0, next.project.cursor - 50);
-  const recent = await api('activity?since=' + since + '&limit=50', null, candidate);
+  const recent = await api('activity?since=' + since + '&limit=50', null, candidate, selector);
   const pictures = next.members.some((m) => m.github)
-    ? await api('portraits', null, candidate)
+    ? await api('portraits', null, candidate, selector)
     : {};
-  if (oldKey !== key) return;
+  if (oldKey !== key || previous !== activeProject) return;
   stopStream();
   requestId++;
+  teamQuery++;
+  inbox = [];
+  renderInbox();
   key = candidate;
   events = [];
   search = '';
@@ -154,7 +225,40 @@ async function openProject(candidate) {
   history.replaceState(null, '', '#overview');
   loadSnapshot(next, recent, since, pictures);
 }
+function sharedProject() {
+  form(
+    'New team project',
+    field('repository', 'GitHub repository', '', false, false, 'owner/repo or GitHub URL') +
+      field('name', 'Project name', '', true) +
+      '<p class="muted">Everyone on your team and their paired agents will have access. You can leave the repository blank.</p>',
+    'Create project',
+    async (values) => {
+      const repository = values.repository
+        .replace(/^https:\/\/github\.com\//i, '')
+        .replace(/\/$/, '')
+        .replace(/\.git$/, '');
+      const { project_id } = await api('shared-projects', {
+        name: values.name,
+        repository: repository || null,
+      });
+      await openProject(key, project_id);
+    },
+  );
+  const name = $('dialog [name=name]');
+  let proposed = '';
+  $('dialog [name=repository]').oninput = (e) => {
+    if (name.value && name.value !== proposed) return;
+    proposed = e.target.value
+      .trim()
+      .replace(/\/$/, '')
+      .split('/')
+      .at(-1)
+      .replace(/\.git$/, '');
+    name.value = proposed;
+  };
+}
 function addProject(create) {
+  if (create && data.me.person) return sharedProject();
   const html = create
     ? field('name', 'Project name', '', true) +
       field('repository', 'GitHub owner/repository (optional)') +
@@ -200,10 +304,16 @@ function addProject(create) {
   );
 }
 
-async function api(route, body, credential = key) {
+function auth(credential, selector) {
+  return {
+    ...(credential ? { Authorization: 'Bearer ' + credential } : {}),
+    ...(selector ? { 'X-Dreamwork-Project': selector } : {}),
+  };
+}
+async function api(route, body, credential = key, selector = activeProject) {
   const r = await fetch('/api/v1/' + route, {
     method: body ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
+    headers: { ...auth(credential, selector), 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await r.json();
@@ -216,6 +326,10 @@ async function api(route, body, credential = key) {
 function signOut() {
   stopStream();
   projects.clear();
+  activeProject = null;
+  teamQuery++;
+  inbox = [];
+  renderInbox();
   $('#switcher').innerHTML = '';
   portraits = {};
   search = '';
@@ -229,22 +343,78 @@ function signOut() {
   $('nav').innerHTML = $('#account').innerHTML = '';
   $('#account').append(appearance);
   document.title = 'Dreamwork';
+  loginForm();
+}
+function loginForm(legacy = false, notice = '') {
   main.innerHTML = `<section class="login panel"><div class="hero"></div><form id="login">
-    <h1>Sign in to Dreamwork</h1><p class="muted">Use the private member key from your project owner.</p>
-    <label>Member key<input name="key" type="password" placeholder="dw_…" required autocomplete="current-password"></label>
-    <div class="error" role="alert"></div><button class="primary">Open workspace ${icon('arrow')}</button></form></section>`;
-  $('#login').onsubmit = async (e) => {
+    <h1>${legacy ? 'Sign in with a key' : 'Join your team'}</h1>
+    <p class="muted">${legacy ? 'Use your existing private invitation.' : 'Enter your name and confirm the matching code with your host. You’ll get access to the team’s shared projects.'}</p>
+    ${legacy ? '<label>Member key<input name="key" type="password" placeholder="dw_…" required autocomplete="current-password"></label>' : field('name', 'Your name', '', true)}
+    ${!window.webkit?.messageHandlers?.membership ? '<label><input id="remember" type="checkbox"> Remember this browser</label>' : ''}
+    <div class="error" role="alert">${esc(notice)}</div><button class="primary">${legacy ? 'Open workspace' : 'Request access'} ${icon('arrow')}</button>
+    <button type="button" id="loginMode" class="link">${legacy ? 'Request team access' : 'I have a member key'}</button></form></section>`;
+  $('#loginMode').onclick = () => loginForm(!legacy);
+  const form = $('#login');
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    key = e.target.elements.key.value.trim();
+    const remember = $('#remember')?.checked;
+    const value = form.elements[legacy ? 'key' : 'name'].value.trim();
+    form.querySelector('.primary').disabled = true;
     try {
-      await refresh(true);
+      let token = value;
+      if (!legacy) {
+        const pair = await api('pair', { name: value }, null, null);
+        if (!form.isConnected) return;
+        form.innerHTML = `<h1>Waiting for approval</h1><p class="muted">Tell the host your name and compare this code. It expires in five minutes.</p><strong class="pairCode">${esc(pair.code)}</strong><p role="status" id="pairStatus">Waiting for the host…</p>`;
+        token = pair.key;
+        while (form.isConnected) {
+          await new Promise((resolve) => setTimeout(resolve, 1800));
+          if (!form.isConnected) return;
+          let response;
+          try {
+            response = await api('pair', null, token, null);
+          } catch (error) {
+            if (Date.now() < pair.expires * 1000) continue;
+            throw error;
+          }
+          if (response.state === 'approved') break;
+          if (response.state !== 'pending')
+            throw new Error(
+              response.state === 'denied'
+                ? 'Your request was declined.'
+                : 'Request expired. Please try again.',
+            );
+        }
+      }
+      if (!form.isConnected) return;
+      await openProject(token);
+      if (remember) localStorage.setItem('dreamwork.paired', token);
     } catch (error) {
-      signOut();
-      $('.error').textContent = error.message;
+      if (form.isConnected) loginForm(legacy, error.message);
     }
   };
 }
-
+async function setupAgent() {
+  const { instance } = await (await fetch('/ready')).json();
+  const host =
+    location.protocol === 'https:'
+      ? '--host ' + location.hostname
+      : '--port ' + (location.port || 80);
+  const args =
+    host + ' --instance ' + instance + ' --member ' + data.me.person + ' --name AGENT_NAME';
+  const prompt = `Use Dreamwork for all my shared projects. Find the dreamwork-service executable in Dreamwork.app/Contents/MacOS (or use python -m dreamwork in a Dreamwork checkout). Replace AGENT_NAME with your short name. Run the helper with:
+pair-agent ${args}
+Show me its pairing code so I can approve you in Dreamwork. Then register a user-wide stdio MCP server named dreamwork using the same helper with:
+agent ${args}
+For Codex use codex mcp add dreamwork -- <helper> agent ... with those arguments. Never print or copy saved credentials. Verify project_status(). For future work, match the GitHub remote to a listed repository, pass that project ID to each call, read status and claim before edits. Ask if ambiguous. Only post approved progress and handoffs.`;
+  show(
+    'Connect your agent',
+    `<p>Copy this message to your AI once. Approve the matching code here to connect it to all current and future team projects.</p>
+  <div id="agentRequests"></div><details><summary>Preview setup message</summary><code id="secret">${esc(prompt)}</code></details>
+  <div class="actions">${btn('singleAgent', 'Only this project', 'link')}${btn('copy', icon('agent') + 'Copy setup message', 'primary')}</div>`,
+  );
+  renderInbox();
+}
 let portraits = {},
   watch,
   liveState = 'Connecting',
@@ -301,7 +471,7 @@ async function listen() {
     try {
       heartbeat();
       const result = await fetch('/api/v1/changes', {
-        headers: { Authorization: `Bearer ${key}` },
+        headers: auth(key, activeProject),
         signal: connection.signal,
       });
       if (watch !== session) return;
@@ -364,7 +534,17 @@ function loadSnapshot(next, recent, since, pictures, before) {
     .reverse()
     .concat(events.filter((e) => e.cursor <= since && events[0]?.cursor >= since));
   const { id, name, repository } = data.project;
-  projects.set(id, { id, name, repository, member: data.me.name, owner: data.me.owner, key });
+  activeProject = id;
+  projects.set(id, {
+    id,
+    name,
+    repository,
+    member: data.me.name,
+    owner: data.me.owner,
+    team: !!data.me.person,
+    key,
+  });
+  pollTeam();
   saveSession();
   render(before);
   if (!watch) listen();
@@ -423,7 +603,7 @@ function render(before) {
         `<button class="bare metric" data-action="filter" data-id="${state}"><i class="${state}"></i>${data.tasks.filter((t) => t.state === state).length} ${label}</button>`,
     )
     .join('');
-  const hero = `<section class="hero"><div class="row"><h1>${esc(p.name)}</h1><span class="row private">${icon('lock', 13)} Private</span></div>
+  const hero = `<section class="hero"><div class="row"><h1>${esc(p.name)}</h1><span class="row private">${icon('lock', 13)} ${me.person ? 'Team' : 'Private'}</span></div>
     <div class="meta">${repo}<a href="#members">${icon('members', 17)} ${members.length} member${members.length === 1 ? '' : 's'}</a></div>
     ${selected === 'overview' ? `<div class="stats">${summary}</div>` : ''}</section>`;
 
@@ -443,7 +623,13 @@ function render(before) {
         search = e.target.value;
         updateBoard();
       };
-      $('#filter').onchange = (e) => selectFilter(e.target.value);
+      choice(
+        $('#filter'),
+        'Filter tasks',
+        { all: 'All tasks', mine: 'My work', ...labels },
+        filter,
+        selectFilter,
+      );
     }
   }
   function presentation() {
@@ -498,7 +684,14 @@ function selectFilter(value) {
   filter = value;
   search = '';
   $('#search').value = '';
-  $('#filter').value = value;
+  if ($('#filter').value !== value)
+    choice(
+      $('#filter'),
+      'Filter tasks',
+      { all: 'All tasks', mine: 'My work', ...labels },
+      value,
+      selectFilter,
+    );
   updateBoard();
   if ($('.board').getBoundingClientRect().top < 0)
     $('.board').scrollIntoView({ block: 'start', behavior: motionMode() ? 'instant' : 'smooth' });
@@ -553,13 +746,7 @@ function overview() {
   return `<div class="grid"><section class="board">
     <div class="row toolbar"><h2 class="row">Tasks <span id="total" class="count">${items.length}</span></h2>
     <div class="row controls"><label class="searchbox">${icon('search', 16)}<input type="search" aria-label="Search tasks" id="search" value="${esc(search)}" placeholder="Search tasks"></label>
-    <select id="filter" aria-label="Filter tasks">${Object.entries({
-      all: 'All tasks',
-      mine: 'My work',
-      ...labels,
-    })
-      .map(([k, v]) => `<option value="${k}" ${filter === k ? 'selected' : ''}>${v}</option>`)
-      .join('')}</select>
+    <button id="filter" type="button"></button>
     ${btn('new', icon('plus', 17) + 'New task', 'primary')}</div></div>
     <div id="cards">${items.map(card).join('') || none()}</div></section>
     <aside class="panel rail">${timeline()}</aside></div>`;
@@ -629,6 +816,9 @@ function feed(list, full = false) {
     completed: 'completed',
     created_project: 'created project',
     invited: 'invited',
+    paired_member: 'welcomed',
+    linked_device: 'linked another device for',
+    paired_agent: 'paired with',
     issued_agent_key: 'issued an agent key for',
     linked_repository: 'updated the repository link',
   };
@@ -646,7 +836,8 @@ function archive() {
   return `<section class="panel archive"><h2>Activity</h2>${feed(events, true)}${events.at(-1)?.cursor > 1 ? btn('older', 'Load earlier activity') : ''}</section>`;
 }
 function people() {
-  return `<section class="panel archive"><div class="row toolbar"><h2>Members</h2>${data.me.owner ? btn('invite', icon('plus') + 'Invite member', 'primary') : ''}</div>
+  return `<section class="panel archive"><div class="row toolbar"><h2>Members</h2>${data.me.owner ? btn('invite', icon('plus') + 'Project invitation') : ''}</div>
+    ${data.me.person ? `<p class="muted">${data.me.admin ? 'To add a teammate, have them open Dreamwork and request access. Verify the code before approving. A project invitation grants access here only.' : 'Paired teammates can work on all team projects.'}</p>` : ''}
     ${data.members.map((m) => `<div class="member row between"><div class="person">${avatar(m, true)}${esc(m.name)} ${m.id === data.me.id ? '(you)' : ''} ${m.github ? link('https://github.com/' + m.github, '@' + esc(m.github) + icon('out', 14)) : ''}${m.id === data.me.id ? btn('profile', 'Edit profile', 'link') : ''}</div><span class="tag">${m.owner ? 'Owner' : 'Member'}</span></div>`).join('')}
     ${data.me.owner ? btn('repo', icon('github') + 'Repository settings') : ''}</section>`;
 }
@@ -751,7 +942,7 @@ function edit(action, t) {
     : field('summary', creating ? 'Description' : 'Summary', '', updating, true);
   const partner =
     claiming && data.me.agents?.length
-      ? `<label>Work with<select name="partner"><option value="">Just me</option>${data.me.agents.map((name) => `<option>${esc(name)}</option>`).join('')}</select></label><p class="muted">Shows your planned pairing. This won’t start an agent.</p>`
+      ? `<label for="partner">Work with</label><button type="button" id="partner"></button><input type="hidden" name="partner"><p class="muted">Shows your planned pairing. This won’t start an agent.</p>`
       : '';
   const plan =
     field(
@@ -826,6 +1017,16 @@ function edit(action, t) {
         );
     },
   );
+  if ($('#partner'))
+    choice(
+      $('#partner'),
+      'Work with',
+      Object.fromEntries([['', 'Just me'], ...data.me.agents.map((n) => [n, n])]),
+      '',
+      (value) => {
+        $('input[name=partner]').value = value;
+      },
+    );
   draftTask = t;
   $('dialog textarea[name=paths]').oninput = preview;
   preview();
@@ -845,13 +1046,25 @@ document.addEventListener('click', async (e) => {
     switch (action) {
       case 'close':
         return modal.close();
+      case 'allow':
+      case 'deny':
+        await api('decisions', {
+          code: button.dataset.id,
+          allow: action === 'allow',
+          existing: inbox.find((r) => r.code === button.dataset.id)?.existing,
+        });
+        await syncTeam();
+        if ($('#agentRequests')) modal.close();
+        await refresh(true);
+        return toast(action === 'allow' ? 'Connection approved' : 'Request declined');
       case 'projects':
+        if (data.me.person) await syncTeam();
         return projectList();
       case 'switch': {
         const project = projects.get(button.dataset.id);
         if (project?.id === data.project.id) return modal.close();
         try {
-          await openProject(project.key);
+          await openProject(project.key, project.id);
         } catch (e) {
           modal.close();
           toast(e.message);
@@ -873,8 +1086,10 @@ document.addEventListener('click', async (e) => {
       case 'detail':
         return detail(t);
       case 'invite':
-      case 'connect':
+      case 'singleAgent':
         return credentials(action === 'invite');
+      case 'connect':
+        return data.me.person ? setupAgent() : credentials(false);
       case 'copy':
         await navigator.clipboard.writeText($('#secret').textContent);
         button.textContent = 'Copied';
