@@ -1,0 +1,32 @@
+[
+  {
+    "schema": "build-update.v1",
+    "event_id": "event-201",
+    "project_id": "b39552fe7d6140bf822d0199bfbe6a39",
+    "repository": "example/SwiftBot",
+    "app_id": "swiftbot-mac",
+    "app_name": "SwiftBot for Mac",
+    "kind": "build",
+    "run_id": "build-91",
+    "branch": "fix/gateway-retry",
+    "commit": "e8ac9f241fbe409fb3f6a953b45d606d5721ea83",
+    "pull_request": 42,
+    "status": "succeeded",
+    "occurred_at": "2026-12-15T04:15:12Z"
+  },
+  {
+    "schema": "build-update.v1",
+    "event_id": "event-202",
+    "project_id": "b39552fe7d6140bf822d0199bfbe6a39",
+    "repository": "example/SwiftBot",
+    "app_id": "swiftbot-helper",
+    "app_name": "SwiftBot Helper",
+    "kind": "build",
+    "run_id": "build-91",
+    "branch": "fix/gateway-retry",
+    "commit": "e8ac9f241fbe409fb3f6a953b45d606d5721ea83",
+    "pull_request": 42,
+    "status": "failed",
+    "occurred_at": "2026-12-15T04:15:17Z"
+  }
+]

@@ -1,0 +1,12 @@
+[project]
+name = "dreamwork"
+version = "0.1.0"
+description = "A private project workspace for people and their agents"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "mcp>=2.3,<3",
+    "starlette>=1,<2",
+    "uvicorn>=0.35,<1",
+    "pydantic>=2.11,<3",
+    "httpx2>=2.10,<3",
+]

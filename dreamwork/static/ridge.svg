@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1240" height="200" viewBox="0 0 1240 200">
+<defs>
+ <linearGradient id="sky" x2=".1" y2="1"><stop stop-color="#a8dcd7"/><stop offset=".6" stop-color="#fcf2cb"/><stop offset="1" stop-color="#ffda94"/></linearGradient>
+ <linearGradient id="veil"><stop stop-color="#e8efdb"/><stop offset=".22" stop-color="#e8efdb" stop-opacity=".98"/><stop offset=".44" stop-color="#e8efdb" stop-opacity=".6"/><stop offset=".64" stop-color="#fff5d4" stop-opacity="0"/></linearGradient>
+ <linearGradient id="green" x2=".12" y2="1"><stop stop-color="#c1d47b"/><stop offset="1" stop-color="#7ab07c"/></linearGradient>
+ <linearGradient id="back" x2=".05" y2="1"><stop stop-color="#6fa49a"/><stop offset="1" stop-color="#d2de9b"/></linearGradient>
+ <linearGradient id="lawn" x2=".1" y2="1"><stop stop-color="#77a569"/><stop offset="1" stop-color="#337563"/></linearGradient>
+ <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter>
+ <path id="fir" d="M0 0Q-4 16-8 21l4-1-8 14 6-2-10 17 9-3-12 18 16-4-1 12h7V60l14 4-11-18 8 3-9-17 6 2-8-15 5 2Q4 16 0 0"/>
+ <g id="grove"><use xlink:href="#fir" transform="translate(2 22) scale(.6)"/><use xlink:href="#fir" x="20"/><use xlink:href="#fir" transform="translate(38 15) scale(.8)"/><use xlink:href="#fir" transform="translate(57 8) scale(.9)"/><use xlink:href="#fir" transform="translate(74 24) scale(.64)"/></g>
+ <path id="cloud" d="M0 0Q7-8 29-6C33-13 40-15 55-14C57-28 77-34 88-22Q101-24 107-13Q130-13 133-6Q165-5 170 0Z"/>
+ <g id="bush"><path d="M0 40V27q8-11 19-9Q25-8 48 3q8 4 11 14 19-13 28 9 13-8 21 14Z"/><path d="M20 25l6 4m11-17 5 6m22 8 3-3" stroke="#b9cc6a" opacity=".6" stroke-width="2.5" stroke-linecap="round"/></g>
+ <g id="daisy"><path d="M1 19Q3 5 0 0M2 14l6-5M1 10l-4-4" stroke="#abc665" stroke-width="1.5" fill="none"/><path d="M0 0v-3M0 0l3 1M0 0l-3 1" stroke="#fff6cc" stroke-width="4" stroke-linecap="round"/><circle r="1.5" fill="#ef9e51"/></g>
+ <g id="flower"><use xlink:href="#daisy" x="3" y="4"/><use xlink:href="#daisy" transform="translate(17 3) scale(.65)"/><use xlink:href="#daisy" x="26" y="12"/><circle fill="#ffc754" cx="11" cy="10" r="3"/></g>
+ <g id="bird"><path d="M0 0q6-1 10 5 2-7 10-8" fill="none" stroke="#416356" stroke-width="2.2" stroke-linecap="round"/></g>
+</defs>
+<style>
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes float{to{transform:translate(38px,-3px)}}@keyframes rise{from{transform:translate(0,0);opacity:0}25%{opacity:.78}to{transform:translate(24px,-39px);opacity:0}}
+@media(prefers-reduced-motion:no-preference){#sails{animation:spin 24s linear infinite}#clouds{animation:float 18s ease-in-out infinite alternate}.smoke{animation:rise 4s ease-out infinite}.two{animation-delay:-1.4s}.three{animation-delay:-2.8s}}
+</style>
+<path fill="url(#sky)" d="M0 0h1240v200H0z"/>
+<circle fill="#fff1af" cx="810" cy="76" r="64" opacity=".4"/>
+<circle fill="#ffed9c" cx="810" cy="76" r="45"/><circle fill="#fff6c4" cx="810" cy="76" r="41"/>
+<g id="clouds" fill="#fffdeb" opacity=".87">
+ <use xlink:href="#cloud" transform="translate(506 54) scale(1.05)"/><use xlink:href="#cloud" transform="translate(710 81) scale(.64)"/><use xlink:href="#cloud" x="852" y="44"/><use xlink:href="#cloud" x="1097" y="65"/><path d="M604 60h120l-96 3M874 50h88l-56 2M776 88h113l-88-2"/>
+</g>
+<use xlink:href="#bird" x="697" y="37"/><use xlink:href="#bird" transform="translate(733 24) scale(.74)"/><use xlink:href="#bird" transform="translate(668 30) scale(.62)"/>
+<path fill="#a5c5ae" d="M0 147Q290 122 470 69L590 86Q638 55 702 79T782 100Q811 86 841 92Q891 56 937 70T1012 65Q1100 36 1240 65V200H0"/>
+<path fill="url(#back)" d="M0 138Q460 67 550 88T667 98Q708 81 759 107T838 118Q866 120 948 85T1099 84L1240 35V200H0"/>
+<path fill="#629782" d="M400 152Q630 61 742 133T1014 103Q1090 63 1240 52V200H400"/>
+<path fill="#b7ce88" d="M390 111Q489 64 641 117T836 135Q1080 87 1240 81V200H390Z"/>
+<path fill="#83af73" d="M350 150Q551 113 660 138T851 155T1240 102V200H350"/>
+<g fill="#558b71"><use xlink:href="#grove" transform="translate(885 96) scale(.56)"/><use xlink:href="#grove" transform="translate(919 83) scale(.63)"/><use xlink:href="#grove" transform="translate(1045 45) scale(1.1)"/><use xlink:href="#grove" transform="translate(1130 21) scale(1.35)"/></g>
+<!-- A windmill on the far ridge -->
+<g transform="translate(629 89)"><path fill="#fff6d2" d="M-5-3h11l6 34h-24Z"/><path fill="#e4ac6e" d="M2-4h4l6 34H1z"/><path fill="#ad6336" d="M-9-2Q0-19 9-2Z"/><path d="M-2 29v-8h4v8M-2 8h4v5h-4z" fill="#425f53"/>
+ <g id="sails" fill="#fff8d5" stroke="#806346" stroke-width="1.2"><path id="blade" d="M0 0V-34h-6l2 22h4"/><use xlink:href="#blade" transform="rotate(90)"/><use xlink:href="#blade" transform="rotate(180)"/><use xlink:href="#blade" transform="rotate(270)"/><circle r="3.5" fill="#8f5234"/></g>
+</g>
+<path fill="url(#green)" d="M420 157Q552 78 692 138T914 150Q1112 73 1240 112V200H420"/>
+<path fill="#377862" d="M1065 138Q1146 66 1240 69V200H1070"/>
+<g fill="#376e57"><use xlink:href="#grove" transform="translate(1062 59) scale(1.1)"/><use xlink:href="#fir" transform="translate(930 62) scale(1.13)"/><use xlink:href="#fir" transform="translate(903 90) scale(.7)"/></g>
+<!-- Workshop -->
+<g transform="translate(962 73)">
+ <path fill="#975139" d="M63 16V-5h10v21z"/><path fill="#743f32" d="M61-5h14v5H61z"/>
+ <g fill="#fff8df"><circle class="smoke" cx="68" cy="-11" r="4"/><circle class="smoke two" cx="68" cy="-12" r="6"/><circle class="smoke three" cx="68" cy="-13" r="7"/></g>
+ <path d="M0 30 23 3h49l22 26v35H0z" fill="#fff1be"/><path d="M46 30h48v34H46z" fill="#e1954f"/>
+ <path d="M46 30h48v7H46z" fill="#bd6e38"/><path d="M20 0h55l25 32H45z" fill="#d96738"/><path d="M21 7 0 34v7L23 12l23 27v-7z" fill="#e1aa74"/><path d="M-6 34 22 1l24 31h54" fill="none" stroke="#833e2a" stroke-width="5" stroke-linejoin="round"/>
+ <path d="M31 5h45M39 14h45M45 23h46" stroke="#f39950" stroke-width="2"/>
+ <path d="M16 63V41q7-8 14 0v22z" fill="#5d6142"/><g fill="#ffe17a" stroke="#854d2e" stroke-width="3"><circle cx="23" cy="25" r="5"/><path d="M55 42h12v13H55zm23 0h12v13H78z"/></g>
+ <path d="M61 42v13m23-13v13" stroke="#aa5d33" stroke-width="2"/>
+</g>
+<use xlink:href="#bush" fill="#568348" transform="translate(1023 114) scale(.65)"/>
+<path fill="url(#green)" d="M740 200Q926 98 1131 150L1240 200Z"/>
+<path fill="#ffdd99" d="M980 134c-110 24 0 24-32 39s-91 10-125 27h107c87-26 66-36 35-43s3-17 24-23z"/>
+<path fill="url(#lawn)" d="M0 193Q448 165 577 141T836 200H0M924 200Q1090 140 1240 126V200Z"/>
+<g fill="#255e50"><use xlink:href="#grove" transform="translate(1112 25) scale(1.84)"/><use xlink:href="#fir" transform="translate(1214 -12) scale(2.7)"/><use xlink:href="#bush" x="1040" y="154"/><use xlink:href="#bush" x="540" y="157"/></g>
+<g fill="#184f46"><use xlink:href="#bush" transform="translate(1113 131) scale(1.8)"/><use xlink:href="#bush" x="970" y="179"/><use xlink:href="#bush" x="627" y="178"/></g>
+<use xlink:href="#flower" x="694" y="171"/><use xlink:href="#flower" x="565" y="167"/><use xlink:href="#flower" x="1096" y="167"/><use xlink:href="#flower" x="1052" y="184"/><use xlink:href="#flower" x="1176" y="169"/><use xlink:href="#flower" x="761" y="187"/>
+<path d="M0 0h1240v200H0z" fill="url(#veil)"/><path d="M0 0h1240v200H0z" filter="url(#grain)" opacity=".105" style="mix-blend-mode:multiply"/>
+</svg>
