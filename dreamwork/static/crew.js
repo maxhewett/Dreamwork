@@ -15,7 +15,7 @@ function portrait(member, large = false) {
     <path fill="${hair}" d="${alt ? 'M12 26C5 15 11 7 18 9Q29 3 37 11L41 19Q33 21 29 14Q24 22 16 20L15 29Z' : 'M13 27Q8 25 10 19L7 19Q7 14 12 13L9 10Q13 9 17 10C19 3 30 4 33 10Q40 9 41 17L39 22Q36 15 31 17Q25 21 19 18L17 27Z'}"/>
     <path d="M23 26v1m11-1v1m-4 1 1 2h-2m-4 3q3 3 6 0" fill="none" stroke-width="1.9"/>
     ${alt ? '<path d="M11 21Q8 12 13 9T33 8L40 16H24z" fill="#266457"/><path fill="#4b957a" d="M11 15Q25 10 40 14L41 20Q34 17 11 22Z"/><circle cx="11" cy="32" r="2" fill="#ffcd60"/>' : '<g fill="none"><circle cx="22" cy="26" r="5.1"/><circle cx="35" cy="26" r="5.1"/><path d="M27 25h3M17 25l-5-1"/></g>'}
-    <path d="M7 48Q11 39 17 38Q25 44 30 39Q39 41 41 48" fill="${alt ? '#f9db96' : '#558b7a'}"/>
+    <path d="M7 48Q11 39 17 38Q25 44 30 39Q39 41 41 48" fill="${alt ? '#f9db96' : '#7459bf'}"/>
     </g>`;
   return `<svg class="portrait${large ? ' big' : ''}" aria-hidden="true" viewBox="0 0 48 48">${face}</svg>`;
 }
@@ -54,7 +54,7 @@ function seated(a) {
       <path class="leg" d="M34 98q-12-1-12 8l-1 11-6 1"/>
       <path class="leg second" d="M36 98q12-2 12 7v12l5 2"/>
       <path d="M28 77Q13 80 14 97L9 98"/>
-      <path fill="#75b49a" d="M26 71Q36 67 43 73L45 95Q33 102 24 96Z"/>
+      <path fill="#b7a1ec" d="M26 71Q36 67 43 73L45 95Q33 102 24 96Z"/>
       <path d="M41 78Q47 89 57 82"/>
     </g>
     <g class="mug">

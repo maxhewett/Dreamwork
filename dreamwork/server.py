@@ -1,6 +1,7 @@
 """Local HTTP entry point. A key selects one project and one actor on every request."""
 
 import asyncio
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from .models import (
     Paths,
     Person,
     Profile,
+    Project,
     Pull,
     Repository,
     Task,
@@ -54,7 +56,7 @@ class Access:
         origin = request.headers.get("origin")
         if origin and origin != f"http://{request.headers.get('host')}":
             return await JSONResponse({"error": "Invalid origin"}, 403)(scope, receive, send)
-        if scope["path"] not in ASSETS:
+        if scope["path"] not in ASSETS and scope["path"] != "/ready":
             auth = request.headers.get("authorization", "")
             key = auth[7:] if auth[:7].lower() == "bearer " else ""
             try:
@@ -90,6 +92,7 @@ class Access:
 
 def create_app(path):
     store = Store(path)
+    build = os.getenv("DREAMWORK_BUILD", "source")
     pending = defaultdict(asyncio.Event)
 
     async def write(actor, operation, *args):
@@ -228,6 +231,7 @@ def create_app(path):
         "agents": (Person, store.agent),
         "profile": (Profile, store.profile),
         "repository": (Repository, store.repository),
+        "projects": (Project, store.create_project),
     }
 
     async def api(request):
@@ -254,6 +258,9 @@ def create_app(path):
                 data = model.model_validate_json(body)
                 if isinstance(action, str):
                     result = await write(actor, store.change, action, data)
+                elif resource == "projects":
+                    # A new project has a separate owner key and event stream.
+                    result = await run_in_threadpool(action, actor, data)
                 else:
                     result = await write(actor, action, data)
             else:
@@ -269,10 +276,21 @@ def create_app(path):
         if filename == "ridge.svg" and request.query_params.get("still"):
             # Background SVGs have their own document and CSS animation clock.
             scene = (STATIC / filename).read_text()
-            still = scene.split("<style>", 1)[0] + scene.split("</style>", 1)[1]
+            still = scene.split("@keyframes", 1)[0] + "</style>" + scene.split("</style>", 1)[1]
             return Response(still, media_type="image/svg+xml")
         return FileResponse(STATIC / filename)
 
+    async def ready(request):
+        return JSONResponse(
+            {
+                "service": "dreamwork",
+                "instance": store.instance,
+                "build": build,
+                "launch": os.getenv("DREAMWORK_LAUNCH", ""),
+            }
+        )
+
+    app.router.routes.append(Route("/ready", ready))
     app.router.routes.append(Route("/api/v1/{resource}", api, methods=["GET", "POST"]))
     for url in ASSETS:
         app.router.routes.append(Route(url, asset))

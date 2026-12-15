@@ -18,9 +18,14 @@ A key identifies one project, member and optional agent. No project selector or 
 | POST /checkpoints | Update | Save progress on your claim |
 | POST /handoffs | Update | Save progress and release the claim for pickup |
 | POST /completions | Update | Mark your task done |
+| POST /projects | `{"name":"Companion","repository":"example/SwiftBot"}` | Human owner key required. Creates a separate project owned under the caller’s display name. Repository is optional. Returns `{"project_id":"…","key":"dw_…"}` once |
 | POST /members | `{"name":"Sam"}` | Owner member key required. Returns member, event and a new member key once |
 | POST /agents | `{"name":"Codex"}` | Human member key required. Returns event and a new agent key once. Same label rotates it |
 | POST /repository | `{"repository":"example/SwiftBot"}` or `{"repository":null}` | Owner member key required. Saves or removes the project link and returns event |
+
+The switcher stores a separate member key per joined project on that host. New projects have their own members, credentials, tasks, cursors and activity, even when linked to the same repo. Use the returned key to invite members and create agent credentials. There is no endpoint listing other projects. Switching the UI leaves agent connections unchanged.
+
+Outside the versioned API, unauthenticated `GET /ready` provides local startup metadata such as `{"service":"dreamwork","instance":"0123456789abcdef0123456789abcdef","build":"1","launch":"…"}`. The instance identifies a database across restarts. The launch ID helps the Mac app detect a port conflict. Neither value grants access. The board checks the build on live reconnection and reloads after any open form closes.
 
 A plan can include `paths` (up to 40 literal repo-relative files or folders), `branch` and `draft_pr` (HTTPS GitHub pull URL). An update requires `task_id` and a nonempty `summary`. Optional fields include the plan, `commit` (7–64 hex characters), `tests` and `remaining`. Text fields accept up to 4,000 characters. Omitted values persist. HTTP null clears optional branch, PR, commit, tests or remaining work. An empty paths array clears the plan.
 

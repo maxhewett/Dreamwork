@@ -1,6 +1,24 @@
 const $ = (selector) => document.querySelector(selector);
 const main = $('main'),
   modal = $('dialog');
+const appearance = document.createElement('select');
+appearance.id = 'appearance';
+appearance.setAttribute('aria-label', 'Appearance');
+for (const choice of ['System', 'Light', 'Dark']) appearance.add(new Option(choice, choice));
+appearance.value = localStorage.getItem('dreamwork.appearance') || 'System';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyAppearance() {
+  document.documentElement.classList.toggle(
+    'dark',
+    appearance.value === 'Dark' || (appearance.value === 'System' && systemDark.matches),
+  );
+}
+appearance.onchange = () => {
+  localStorage.setItem('dreamwork.appearance', appearance.value);
+  applyAppearance();
+};
+systemDark.addEventListener('change', applyAppearance);
+applyAppearance();
 modal.addEventListener('close', () => {
   if (!modal.open) {
     draftTask = null;
@@ -8,6 +26,7 @@ modal.addEventListener('close', () => {
   }
 });
 const paths = {
+  down: 'M6 9l6 6 6-6',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   activity: 'M2 12h5l3-9 4 18 3-9h5',
@@ -56,7 +75,7 @@ let key = sessionStorage.getItem('dreamwork'),
   requestId = 0;
 const page = () =>
   Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
-const task = (id) => data.tasks.find((t) => t.id === Number(id));
+const task = (id) => data?.tasks.find((t) => t.id === Number(id));
 const badge = (t) => `<span class="badge ${t.state}">${icon(t.state, 14)}${labels[t.state]}</span>`;
 const agent = (a) =>
   a.agent ? `<span class="small">${agentFace(a.agent)}${esc(a.agent)}</span>` : '';
@@ -82,21 +101,122 @@ function toast(text) {
   $('#toast').textContent = text;
   timer = setTimeout(() => ($('#toast').hidden = true), 4500);
 }
-async function api(route, body) {
+
+// The server never lists other projects. Each entry is an independent member key.
+const projects = new Map(
+  JSON.parse(sessionStorage.getItem('dreamwork.projects') || '[]').map((p) => [p.id, p]),
+);
+function saveSession() {
+  const entries = [...projects.values()];
+  sessionStorage.setItem('dreamwork.projects', JSON.stringify(entries));
+  if (key) sessionStorage.setItem('dreamwork', key);
+  else sessionStorage.removeItem('dreamwork');
+  window.webkit?.messageHandlers?.membership?.postMessage({ entries, active: key || '' });
+}
+function projectList() {
+  const rows = [...projects.values()]
+    .map(
+      (
+        p,
+      ) => `<button class="projectOption ${p.id === data.project.id ? 'current' : ''}" data-action="switch" data-id="${esc(p.id)}">
+    <span class="monogram">${esc(p.name.slice(0, 1).toUpperCase())}</span>
+    <span><strong>${esc(p.name)}</strong><small>${esc(p.member)} · ${p.owner ? 'Owner' : 'Member'}${p.repository ? ' · ' + esc(p.repository) : ''}</small></span>
+    ${icon(p.id === data.project.id ? 'done' : 'arrow', 18)}</button>`,
+    )
+    .join('');
+  show(
+    'Switch project',
+    `<div class="projectList">${rows}</div>
+  <div class="actions">${btn('join', 'Join with key')}${data.me.owner ? btn('createProject', icon('plus') + 'New project', 'primary') : ''}</div>`,
+  );
+}
+async function openProject(candidate) {
+  // Check the entire snapshot before dropping a working connection or clearing a draft.
+  const oldKey = key;
+  const next = await api('status', null, candidate);
+  if (next.me.agent) throw new Error('Use a member key, not an agent key.');
+  const since = Math.max(0, next.project.cursor - 50);
+  const recent = await api('activity?since=' + since + '&limit=50', null, candidate);
+  const pictures = next.members.some((m) => m.github)
+    ? await api('portraits', null, candidate)
+    : {};
+  if (oldKey !== key) return;
+  stopStream();
+  requestId++;
+  key = candidate;
+  events = [];
+  search = '';
+  filter = 'all';
+  previousPage = '';
+  clearTimeout(timer);
+  $('#toast').hidden = true;
+  modal.close();
+  history.replaceState(null, '', '#overview');
+  loadSnapshot(next, recent, since, pictures);
+}
+function addProject(create) {
+  const html = create
+    ? field('name', 'Project name', '', true) +
+      field('repository', 'GitHub owner/repository (optional)') +
+      `<p class="muted">You’ll own this project as ${esc(data.me.name)}. Invite teammates separately in Members.</p>`
+    : '<label>Member key<input name="key" type="password" placeholder="dw_…" autocomplete="off" required></label><p class="muted">Use the invitation from the project owner on this host.</p>';
+  form(
+    create ? 'New project' : 'Join project',
+    html,
+    create ? 'Create project' : 'Join project',
+    async (values) => {
+      if (!create) return openProject(values.key);
+      const result = await api('projects', {
+        name: values.name,
+        repository: values.repository || null,
+      });
+      reveal(
+        'Save your owner key',
+        result.key,
+        'Keep a private copy for signing in on another device.',
+      );
+
+      const done = $('dialog .actions [data-action=close]');
+      done.textContent = 'Open project';
+      done.removeAttribute('data-action');
+      done.onclick = async () => {
+        try {
+          await openProject(result.key);
+        } catch (error) {
+          $('dialog p').textContent = error.message;
+        }
+      };
+      // Keep newly issued access even when the key dialog is dismissed.
+      projects.set(result.project_id, {
+        id: result.project_id,
+        name: values.name,
+        member: data.me.name,
+        owner: true,
+        repository: values.repository,
+        key: result.key,
+      });
+      saveSession();
+    },
+  );
+}
+
+async function api(route, body, credential = key) {
   const r = await fetch('/api/v1/' + route, {
     method: body ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
   });
   const result = await r.json();
   if (!r.ok) {
-    if (r.status === 401) signOut();
+    if (r.status === 401 && credential === key) signOut();
     throw new Error(result.error);
   }
   return result;
 }
 function signOut() {
   stopStream();
+  projects.clear();
+  $('#switcher').innerHTML = '';
   portraits = {};
   search = '';
   previousPage = '';
@@ -104,9 +224,10 @@ function signOut() {
   key = data = null;
   events = [];
   filter = 'all';
-  sessionStorage.removeItem('dreamwork');
+  saveSession();
   modal.close();
   $('nav').innerHTML = $('#account').innerHTML = '';
+  $('#account').append(appearance);
   document.title = 'Dreamwork';
   main.innerHTML = `<section class="login panel"><div class="hero"></div><form id="login">
     <h1>Sign in to Dreamwork</h1><p class="muted">Use the private member key from your project owner.</p>
@@ -130,6 +251,18 @@ let portraits = {},
   search = '',
   previousPage = '',
   draftTask;
+let lastBuild;
+async function checkBuild(session) {
+  const response = await fetch('/ready', { signal: session.signal });
+  const { build } = await response.json();
+  if (watch !== session) return;
+  if (lastBuild && build !== lastBuild) {
+    // Keep the old page and unsaved edits until the dialog is dismissed.
+    if (modal.open) modal.addEventListener('close', () => location.reload(), { once: true });
+    else location.reload();
+  }
+  lastBuild = build;
+}
 const systemReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 function motionMode() {
   return localStorage.getItem('dreamwork.motion') === 'off' || systemReduced.matches;
@@ -171,16 +304,18 @@ async function listen() {
         headers: { Authorization: `Bearer ${key}` },
         signal: connection.signal,
       });
+      if (watch !== session) return;
       if (result.status === 401) {
         signOut();
         return;
       }
       if (!result.ok) throw new Error('Stream unavailable');
+      await checkBuild(session);
       const reader = result.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = '';
       while (watch === session) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done || watch !== session) break;
         buffer += value;
         const blocks = buffer.split('\n\n');
         buffer = blocks.pop();
@@ -220,11 +355,17 @@ async function refresh(force = false) {
     if (id !== requestId) return;
     portraits = pictures;
   }
+  loadSnapshot(next, recent, since, portraits, before);
+}
+function loadSnapshot(next, recent, since, pictures, before) {
+  portraits = pictures;
   data = next;
   events = recent.events
     .reverse()
     .concat(events.filter((e) => e.cursor <= since && events[0]?.cursor >= since));
-  sessionStorage.setItem('dreamwork', key);
+  const { id, name, repository } = data.project;
+  projects.set(id, { id, name, repository, member: data.me.name, owner: data.me.owner, key });
+  saveSession();
   render(before);
   if (!watch) listen();
   if (modal.open && draftTask) {
@@ -251,6 +392,8 @@ function render(before) {
   const anchor = main.querySelector('.board');
   const position = anchor?.getBoundingClientRect().top;
   document.title = p.name + ' · Dreamwork';
+  $('#switcher').innerHTML =
+    `<button class="switchProject" data-action="projects" aria-label="Switch project, ${esc(p.name)}"><span>${esc(p.name)}</span>${icon('down', 16)}</button>`;
   $('nav').innerHTML = Object.entries(pages)
     .map(
       ([k, v]) =>
@@ -260,6 +403,8 @@ function render(before) {
   $('#account').innerHTML =
     btn('connect', icon('agent', 18) + 'Connect agent') +
     `<button class="bare" data-action="profile" aria-label="Account for ${esc(me.name)}">${avatar(me, true)}</button>`;
+  $('#account').prepend(appearance);
+  $('#account [data-action=connect]').setAttribute('aria-label', 'Connect agent');
   const repo = p.repository
     ? link(
         'https://github.com/' + p.repository,
@@ -700,6 +845,23 @@ document.addEventListener('click', async (e) => {
     switch (action) {
       case 'close':
         return modal.close();
+      case 'projects':
+        return projectList();
+      case 'switch': {
+        const project = projects.get(button.dataset.id);
+        if (project?.id === data.project.id) return modal.close();
+        try {
+          await openProject(project.key);
+        } catch (e) {
+          modal.close();
+          toast(e.message);
+        }
+        return;
+      }
+      case 'join':
+        return addProject(false);
+      case 'createProject':
+        return addProject(true);
       case 'signout':
         return signOut();
       case 'profile':
@@ -737,8 +899,10 @@ document.addEventListener('click', async (e) => {
           },
         );
       case 'older': {
+        const previous = data.project.id;
         const since = Math.max(0, events.at(-1).cursor - 51);
         const earlier = await api('activity?since=' + since + '&limit=50');
+        if (previous !== data?.project.id) return;
         events.push(...earlier.events.reverse().filter((e) => e.cursor < events.at(-1).cursor));
         return render();
       }
@@ -773,7 +937,7 @@ function profile() {
   <p class="muted">Save to import your public avatar from GitHub. Your team will see your username and photo. This doesn’t verify ownership. Clear the field to return to your illustrated avatar.</p>
   <label><input id="motion" type="checkbox" ${motionMode() ? '' : 'checked'} ${systemReduced.matches ? 'disabled' : ''}> Animate this workspace</label>
   <p class="muted">${systemReduced.matches ? 'Reduced motion is enabled on this device.' : 'Builders illustrate assigned work. Only posts and task changes are tracked.'}</p>
-  ${btn('signout', 'Sign out', 'link')}`,
+  ${btn('signout', 'Sign out of all projects', 'link')}`,
     'Save profile',
     async (values) => {
       const github = values.github.replace(/^@/, '') || null;
@@ -844,9 +1008,23 @@ function compare(t) {
   }
 }
 
-if (key)
-  refresh(true).catch((err) => {
-    signOut();
-    $('.error').textContent = err.message;
-  });
+async function resume() {
+  try {
+    await refresh(true);
+  } catch (error) {
+    if (!key) {
+      $('.error').textContent = error.message;
+      return;
+    }
+    // A temporary network failure must not erase the saved invitations.
+    main.innerHTML = `<section class="login panel"><div class="hero"></div><div>
+      <h1>Reconnecting to Dreamwork</h1><p class="muted">${esc(error.message)}</p>
+      ${btn('signout', 'Sign out of all projects', 'link')}</div></section>`;
+    const current = key;
+    setTimeout(() => {
+      if (key === current && !data) resume();
+    }, 3000);
+  }
+}
+if (key) resume();
 else signOut();

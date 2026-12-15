@@ -1,6 +1,7 @@
 """Exercise the real HTTP boundary with two independent SDK transports."""
 
 import asyncio
+import os
 import socket
 import subprocess
 import sys
@@ -61,11 +62,11 @@ class Pilot(unittest.IsolatedAsyncioTestCase):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}"
+        frozen = os.environ.get("DREAMWORK_TEST_SERVICE")
+        command = [frozen] if frozen else [sys.executable, "-m", "dreamwork"]
         self.proc = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "dreamwork",
+            command
+            + [
                 "--db",
                 str(self.path),
                 "serve",
@@ -284,3 +285,26 @@ class Pilot(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(
             "changed_profile", self.http.get("/api/v1/activity", headers=headers(self.other)).text
         )
+
+    async def test_shared_second_project(self):
+        self.post("projects", self.sam, 403, name="Rejected")
+        self.post("projects", self.a, 403, name="Rejected", repository=None)
+        created = self.post("projects", self.max, name="Companion", repository="example/Companion")
+        second = created["key"]
+        guest = self.post("members", second, name="Sam")["key"]
+        second_agent = self.post("agents", guest, name="Pilot B")["key"]
+        self.post("claims", second_agent, title="Companion only", paths=["App"])
+        self.post("tasks", self.max, title="SwiftBot only", paths=["App"])
+        async with session(self.url, self.b) as first, session(self.url, second_agent) as other:
+            for client, expected in [
+                (first, "SwiftBot"),
+                (other, "Companion"),
+                (first, "SwiftBot"),
+            ]:
+                snapshot = await call(client, "project_status")
+                self.assertEqual(snapshot["project"]["name"], expected)
+                self.assertEqual([t["title"] for t in snapshot["tasks"]], [expected + " only"])
+        for key in [second, guest]:
+            snapshot = self.http.get("/api/v1/status", headers=headers(key)).json()
+            self.assertEqual(snapshot["project"]["id"], created["project_id"])
+            self.assertEqual(snapshot["tasks"][0]["assignee"]["name"], "Sam")

@@ -1,4 +1,9 @@
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS instance (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    id TEXT NOT NULL
+);
+INSERT OR IGNORE INTO instance VALUES(1, lower(hex(randomblob(16))));
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

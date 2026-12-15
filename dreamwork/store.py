@@ -105,6 +105,7 @@ class Store:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db:
             db.executescript(Path(__file__).with_name("schema.sql").read_text())
+            self.instance = db.execute("SELECT id FROM instance").fetchone()[0]
 
     @contextmanager
     def transaction(self, write=False):
@@ -135,6 +136,11 @@ class Store:
             if not row:
                 raise Problem(401, "Invalid or missing project key.")
             return Actor(row["project"], row["id"], row["name"], bool(row["owner"]), row["agent"])
+
+    def create_project(self, actor, project):
+        actor.require_member(owner=True)
+        key = self.create(project=project, owner=Person(name=actor.name), repo=project)
+        return {"project_id": self.authenticate(key).project, "key": key}
 
     def invite(self, actor, person: Person):
         actor.require_member(owner=True)

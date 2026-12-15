@@ -52,8 +52,11 @@ class Profile(Input):
     github: str | None = Field(max_length=39, pattern=r"^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
 
 
+RepositoryName = Annotated[str, Field(max_length=200, pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$")]
+
+
 class Repository(Input):
-    repository: str | None = Field(max_length=200, pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$")
+    repository: RepositoryName | None
 
     @field_validator("repository")
     @classmethod
@@ -61,6 +64,10 @@ class Repository(Input):
         if value and value.split("/")[1] in (".", ".."):
             raise ValueError("Use a GitHub owner/repository")
         return value
+
+
+class Project(Repository, Person):
+    repository: RepositoryName | None = None
 
 
 class Plan(Input):
