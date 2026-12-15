@@ -11,6 +11,8 @@ from pathlib import Path
 
 def request(args, method, path, data=None, key=None, version=None):
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if getattr(args, "project", None):
+        headers["X-Dreamwork-Project"] = args.project
     if key:
         headers["Authorization"] = "Bearer " + key
     if version:
@@ -18,9 +20,9 @@ def request(args, method, path, data=None, key=None, version=None):
     if args.host:
         if not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}", args.host):
             raise SystemExit("Invalid HTTPS hostname.")
-        http = HTTPSConnection(args.host, timeout=30)
+        http = HTTPSConnection(args.host, timeout=15)
     else:
-        http = HTTPConnection("127.0.0.1", args.port, timeout=30)
+        http = HTTPConnection("127.0.0.1", args.port, timeout=15)
     try:
         http.request(method, path, json.dumps(data) if data else None, headers)
         response = http.getresponse()

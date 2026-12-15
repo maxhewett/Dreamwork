@@ -27,9 +27,13 @@ The output is `dist/Dreamwork.app` for the build machine’s architecture. Tests
 
 The app keeps its files in `~/Library/Application Support/Dreamwork/`. The host stores `workspace.sqlite3` and the first `owner.key`. Both roles keep local settings and per-instance session files in `projects-*.json`. Remote session files are separated by hostname. The agent helper keeps per-connection keys in `agents/` and prints only the comparison code when pairing. Keys are plaintext in user-only files. Protect the account and its backups. Quit the app and back up the entire directory before moving a host or making database changes. Never share that directory with clients.
 
+## Offering a Mac
+
+See [Send a task to a free Mac](../README.md#send-a-task-to-a-free-mac). Use the native app for the receiving Mac. Either the app, browser or an MCP agent can send. Each offer makes a new local copy under `~/Library/Application Support/Dreamwork/Runs/` with the origin removed. A started job has a matching log beside the clone. Keep these private. An unused offer can also leave a copy. The app postpones installing an update while its worker is active.
+
 ## Automatic updates
 
-The first-run toggle defaults on. **Connection Settings** can turn it off. The host menu displays the update status. Clients have **Check for Updates** in the app menu. Checks start after connection and recur every four hours. For the private repository, install `gh` at `/opt/homebrew/bin/gh` or `/usr/local/bin/gh` and run `gh auth login` once on each Mac with read access to `maxhewett/Dreamwork`. Only the updater uses the CLI. If no release is accessible, the current app keeps working.
+The first-run toggle defaults on. **Connection Settings** can turn it off. The host menu displays the update status. Clients have **Check for Updates** in the app menu. Checks start after connection and recur every four hours. The updater tries the GitHub CLI if installed, then downloads the public release directly over HTTPS. No GitHub login is required for public updates. If no release is accessible, the current app keeps working.
 
 Each Mac looks for an architecture-specific signed manifest on the latest GitHub Release. A higher build number triggers archive download. The updater verifies Ed25519, SHA-256, bundle identity, build number, pinned key, macOS code signature and the service startup command. It waits for local forms to close, swaps the complete app in a writable folder, then relaunches. A failed launch request swaps the old app back. This does not recover from a later crash or reverse a database migration.
 

@@ -152,3 +152,24 @@ class Decision(Input):
     code: str = Field(pattern="^[0-9]{6}$")
     allow: bool
     existing: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
+
+
+class Offer(Input):
+    label: Name
+    sender: str = Field(pattern="^[0-9a-f]{32}$")
+    repository: RepositoryName
+    revision: str = Field(pattern="^[0-9a-f]{40}$")
+
+
+class Dispatch(Input):
+    mac: str = Field(pattern="^[0-9a-f]{32}$")
+    title: Title
+    summary: Text
+    paths: Paths = Field(default_factory=list)
+
+    _clean = field_validator("paths")(Plan.clean_paths)
+
+
+class Signal(Input):
+    secret: str = Field(min_length=32, max_length=100)
+    action: str = Field(pattern="^(poll|review|failed|stop)$")

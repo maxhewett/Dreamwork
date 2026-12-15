@@ -1822,3 +1822,74 @@ dialog details code {
   overflow-wrap: anywhere;
   margin: 10px 0;
 }
+
+.macList {
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+}
+.machineRow,
+.macAction {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.machineRow > svg,
+.runInfo {
+  color: var(--accent);
+}
+.machineRow strong,
+.machineRow small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.machineRow small,
+.macAction {
+  font-size: 13px;
+  color: var(--muted);
+}
+.macAction {
+  justify-content: space-between;
+}
+.macAction button {
+  min-height: 34px;
+  padding: 0 12px;
+}
+.availability {
+  margin-left: auto;
+  border-radius: 18px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 4px 11px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.availability:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.availability.free {
+  background: #e0f7ef;
+  color: #137350;
+}
+.dark .availability.free {
+  background: #183d37;
+  color: #77e6ba;
+}
+#trusted {
+  width: 100%;
+  margin-top: 6px;
+}
+p.runInfo,
+.dark p.runInfo {
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 570;
+}

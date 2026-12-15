@@ -108,6 +108,19 @@ struct Dashboard: View {
       if let board = model.board {
         VStack(spacing: 0) {
           if model.offline { Text("Restoring connection…").padding(8) }
+          if !model.workerMessage.isEmpty {
+            HStack {
+              Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 24, height: 24)
+              Text(model.workerMessage).lineLimit(2)
+              Spacer()
+              Button("Show Runs") { NSWorkspace.shared.open(model.runsFolder) }
+              if model.workerActive {
+                Button("Stop") { model.stopWorker() }
+              } else {
+                Button("Dismiss") { model.workerMessage = "" }
+              }
+            }.padding(10)
+          }
           WebBoard(web: board).id(ObjectIdentifier(board))
         }
       } else {
@@ -176,6 +189,7 @@ struct DreamworkApp: App {
         Button("Review requests (\(model.requestCount))") { bringForward() }
       }
       Button("Open Dreamwork") { bringForward() }
+      if model.workerActive { Button("Stop accepting work") { model.stopWorker() } }
       Button("Connection Settings…") {
         bringForward()
         model.configuring = model.board != nil

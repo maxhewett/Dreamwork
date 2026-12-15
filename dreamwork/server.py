@@ -25,6 +25,9 @@ from .models import (
     Cursor,
     Number,
     Decision,
+    Offer,
+    Dispatch,
+    Signal,
     Pair,
     Paths,
     Person,
@@ -129,6 +132,12 @@ def create_app(path, public_url=None):
     async def write(actor, operation, *args):
         result = await run_in_threadpool(operation, actor, *args)
         # Only wake this project's readers, and only after SQLite commits.
+        if (
+            operation == store.signal
+            and result.get("state") in ("free", "running")
+            and "task" not in result
+        ):
+            return result
         signal = pending.pop(actor.project, None)
         if signal:
             signal.set()
@@ -148,7 +157,7 @@ def create_app(path, public_url=None):
 
     mcp = MCPServer(
         "Dreamwork",
-        version="0.2.0",
+        version="0.3.0",
         instructions=(
             "Call project_status() first. With a team connection, match the git remote to a listed "
             "repository. Pass its project ID as project on every subsequent call, including "
@@ -168,7 +177,7 @@ def create_app(path, public_url=None):
                 if operation == store.status:
                     return await run_in_threadpool(store.projects, actor)
                 raise Problem(422, "Pass project from project_status() on every team call.")
-            if operation == store.change:
+            if operation in (store.change, store.dispatch):
                 return await write(actor, operation, *args)
             return await run_in_threadpool(operation, actor, *args)
         except Problem as exc:
@@ -184,6 +193,24 @@ def create_app(path, public_url=None):
     async def project_status(ctx: Context, project: str | None = None) -> dict[str, object]:
         """List shared projects or pass a project ID or owner/repo to read tasks, plans, warnings and cursor."""
         return await invoke(ctx, project, store.status)
+
+    @mcp.tool()
+    async def send_task(
+        ctx: Context,
+        mac: str,
+        title: Title,
+        summary: Text,
+        paths: Paths | None = None,
+        project: str | None = None,
+    ) -> dict[str, object]:
+        """Send one authorized task to a free Mac listed in project_status.macs with sender equal to me.id.
+        This consumes the receiver's Codex usage. Check status before retrying. Local results require review."""
+        return await invoke(
+            ctx,
+            project,
+            store.dispatch,
+            validate(Dispatch, mac=mac, title=title, summary=summary, paths=paths),
+        )
 
     @mcp.tool()
     async def claim_task(
@@ -286,6 +313,9 @@ def create_app(path, public_url=None):
     actions = {
         "tasks": (Task, "created"),
         "claims": (Claim, "claimed"),
+        "offers": (Offer, store.offer),
+        "worker": (Signal, store.signal),
+        "dispatch": (Dispatch, store.dispatch),
         "checkpoints": (Update, "checkpoint"),
         "handoffs": (Update, "handed_off"),
         "completions": (Update, "completed"),

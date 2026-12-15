@@ -20,7 +20,7 @@ Codes and pending requests expire after five minutes. The bearer secret becomes 
 
 | Method and path | Request | Result |
 | --- | --- | --- |
-| GET /status | No body | `project` (id, name, repository, cursor), `me`, `members`, `tasks`, `warnings` |
+| GET /status | No body | `project` (id, name, repository, cursor), `me`, `members`, `tasks`, `warnings`, `macs` |
 | GET /changes | Member key | Server-sent events with the current project cursor as numeric data |
 | GET /portraits | Member key | Object mapping project member IDs to cached image data URLs |
 | POST /profile | Member key and `{"github":"username"}` or `{"github":null}` | Import or clear your public profile picture and unverified username. Returns event |
@@ -62,12 +62,37 @@ Use the origin plus `/mcp`, with a named agent key. The [official Python SDK](ht
 | Tool | Equivalent HTTP operation |
 | --- | --- |
 | project_status | GET /status |
+| send_task | POST /dispatch |
 | claim_task | POST /claims |
 | post_checkpoint | POST /checkpoints |
 | handoff_task | POST /handoffs |
 | read_activity | GET /activity with since and limit as tool arguments |
 
 Tool arguments use the same names as the HTTP fields. MCP null arguments are treated as omitted. Check `isError` before using `structuredContent`. If a claim loses the race, refresh status and coordinate with its holder. To follow changes after a snapshot, start with `project.cursor`. Fetch events strictly after that value, save the last processed cursor and repeat while `has_more`. An empty page echoes the supplied cursor.
+
+## One task on a free Mac
+
+The project header and bearer rules above apply to every operation. The receiving app requires a local confirmation, a GitHub origin matching the project and a trusted member. The host coordinates state only.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| POST /offers | Receiving human member key. Supply `label`, `sender` (trusted member ID), linked `repository` and `revision` (40 hex characters) | `mac` (offer ID), `state: free` and one private worker `secret`. Keep the secret on the receiving device. |
+| POST /dispatch | Trusted sender or their agent. Supply `mac`, `title`, `summary` and optional `paths` | Atomically reserves the offer, creates the task assigned to the receiving member and returns `task`, `event` and `warnings`. An unavailable offer returns 409. |
+| POST /worker | Receiving human member key, `secret` and `action` of `poll`, `stop`, `review` or `failed` | Returns `state`. Only the poll changing queued to running also returns `task`. |
+
+Filter `project_status.macs` to `state == "free"` and `sender == me.id`. Check `revision` and use the entry’s `id` as `mac`. Example `send_task` arguments follow. For HTTP, omit `project` and use the project header.
+
+```json
+{
+  "project": "example/SwiftBot",
+  "mac": "83c2aee823454267bfda785c37dce048",
+  "title": "Test the reconnect timer",
+  "summary": "Cover a dropped connection and a successful retry.",
+  "paths": ["Gateway/RetryPolicy.swift"]
+}
+```
+
+Free offers last 15 minutes. Queued tasks have 45 seconds to start. Workers poll while free and send heartbeats during execution. Offers expire after 45 seconds without contact or when the repository link changes. The local execution limit is 20 minutes with a 22-minute server deadline. Monitor `task.delegation.state` for `queued`, `running`, `review`, `failed`, `stopped` or `expired`. A task interrupted before pickup becomes a handoff. Once started, it stays with the receiver for review, including after a failure. The worker never retries a job or posts a diff or transcript.
 
 ## Example workflow
 

@@ -74,3 +74,21 @@ INSERT OR IGNORE INTO team_projects
 INSERT OR IGNORE INTO team_links
     SELECT id,project,id FROM members WHERE owner AND project IN
     (SELECT project FROM team_projects WHERE home=1);
+
+-- A short, single-use offer from a specific Mac to one trusted project member.
+CREATE TABLE IF NOT EXISTS offers (
+    id TEXT PRIMARY KEY,
+    digest TEXT UNIQUE NOT NULL,
+    project TEXT NOT NULL REFERENCES projects,
+    repository TEXT NOT NULL,
+    receiver TEXT NOT NULL REFERENCES members,
+    sender TEXT NOT NULL REFERENCES members,
+    label TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    state TEXT NOT NULL,
+    deadline INTEGER NOT NULL,
+    seen INTEGER NOT NULL,
+    task_id INTEGER,
+    UNIQUE(project,task_id)
+);
+CREATE INDEX IF NOT EXISTS offer_status ON offers(project,state);

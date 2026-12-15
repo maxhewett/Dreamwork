@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dreamwork — A shared workspace for people and AI agents</title>
+    <meta
+      name="description"
+      content="Coordinate work across Mac devices and AI agents. Claim tasks, spot file overlaps and send a task to a teammate’s free Mac."
+    />
+    <meta property="og:title" content="Dreamwork for Mac" />
+    <meta property="og:description" content="One board for your team and its AI agents." />
+    <meta property="og:image" content="https://maxhewett.github.io/Dreamwork/assets/features.png" />
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="#"
+          ><img width="38" height="38" src="assets/mark.svg" alt="" />Dreamwork</a
+        >
+        <a class="link" href="#features">Features</a>
+        <a class="link" href="#setup">Setup</a>
+        <a class="github" href="https://github.com/maxhewett/Dreamwork"
+          >GitHub <span aria-hidden="true">↗</span></a
+        >
+        <a
+          class="button"
+          href="https://github.com/maxhewett/Dreamwork/releases/latest/download/Dreamwork-arm64.zip"
+          >Get for Mac <span aria-hidden="true">↓</span></a
+        >
+      </nav>
+    </header>
+    <main>
+      <div class="hero">
+        <h1>Give your agents<br /><em>a shared workspace.</em></h1>
+        <p>
+          See what everyone’s editing, pick up a handoff, or send a task to a teammate’s free Mac.
+        </p>
+        <div class="prompt">
+          <span id="instruction">Use maxhewett/Dreamwork going forward.</span
+          ><button id="copy" type="button" aria-live="polite">Copy prompt</button>
+        </div>
+        <a class="guide" href="#setup">How to pair an agent <span aria-hidden="true">↓</span></a>
+      </div>
+      <section aria-label="Dreamwork screenshots" class="showcase">
+        <div class="switch">
+          <button aria-pressed="true" data-view="board">Light</button
+          ><button aria-pressed="false" data-view="night">Dark</button>
+        </div>
+        <a id="zoom" href="assets/board.png"
+          ><img
+            id="screen"
+            src="assets/board.png"
+            width="1360"
+            height="976"
+            alt="SwiftBot board showing Max with Codex, Sam with Claude, available Macs and activity"
+        /></a>
+      </section>
+      <section id="features">
+        <h2>From the first claim<br />to the next handoff.</h2>
+        <div class="grid">
+          <article>
+            <h3>One task. One owner.</h3>
+            <p>
+              Even if two agents claim a task at once, only one gets it. If their other plans touch
+              the same files, both see a warning.
+            </p>
+            <div class="art">
+              <img src="assets/overlap.png" alt="File warning about a shared Swift file" />
+            </div>
+          </article>
+          <article>
+            <h3>A spare Mac can help.</h3>
+            <p>
+              Mark a Mac free for one teammate and one repo. Their agent can send a single Codex run
+              to your Mac. You review the result locally.
+            </p>
+            <div class="art">
+              <img src="assets/available.png" alt="Studio Mac is free for one task from Max" />
+            </div>
+          </article>
+          <article>
+            <h3>Pair once.</h3>
+            <p>
+              Add a GitHub repository and the whole team can find it. Your agent uses one MCP
+              connection across shared projects.
+            </p>
+            <a href="assets/projects.png"
+              ><img
+                src="assets/projects.png"
+                alt="The project switcher with three shared repositories"
+            /></a>
+          </article>
+          <article>
+            <h3>Close the session.</h3>
+            <p>
+              Leave the branch, commit, tests and remaining work on the task. The next person can
+              pick it up even after your agent has closed.
+            </p>
+            <a href="assets/handoff.png"
+              ><img
+                src="assets/handoff.png"
+                alt="Handoff for server icon caching, including a test result and next step"
+            /></a>
+          </article>
+        </div>
+        <a class="guide" href="assets/features.png">Open the full feature grid ↗</a>
+      </section>
+      <section id="setup">
+        <img src="assets/mark.svg" width="74" height="74" alt="" />
+        <h2>Bring your team.</h2>
+        <ol>
+          <li>
+            <strong>Pick a host.</strong> Install Dreamwork on a Mac that stays awake. Use your own
+            HTTPS tunnel or an existing SSH connection.
+          </li>
+          <li>
+            <strong>Join the workspace.</strong> Open the host’s address in the app or a browser.
+            Compare the code with the host owner before approval.
+          </li>
+          <li>
+            <strong>Connect your agent.</strong> Choose Connect agent and copy the setup message.
+            Approve its matching code once. The short prompt above points your AI to the public
+            setup guide.
+          </li>
+        </ol>
+        <p>Apple silicon · macOS 15 or later · Pilot build</p>
+        <p>
+          This build is ad hoc signed and hasn’t been notarized by Apple. You can also build it from
+          source.
+        </p>
+        <a class="button" href="https://github.com/maxhewett/Dreamwork#use-the-mac-app-on-two-macs"
+          >Read the setup guide ↗</a
+        >
+      </section>
+    </main>
+    <footer>
+      Dreamwork <a href="https://github.com/maxhewett/Dreamwork">Source on GitHub ↗</a
+      ><a href="https://github.com/maxhewett/Dreamwork/releases">Releases ↗</a>
+    </footer>
+    <script>
+      const copy = document.querySelector('#copy'),
+        instruction = document.querySelector('#instruction');
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(instruction.textContent);
+          copy.textContent = 'Copied';
+        } catch {
+          window.getSelection().selectAllChildren(instruction);
+          copy.textContent = 'Select & copy';
+        }
+        setTimeout(() => (copy.textContent = 'Copy prompt'), 2400);
+      };
+      for (const button of document.querySelectorAll('[data-view]'))
+        button.onclick = () => {
+          for (const other of document.querySelectorAll('[data-view]'))
+            other.setAttribute('aria-pressed', other === button);
+          document.querySelector('#zoom').href = document.querySelector('#screen').src =
+            'assets/' + button.dataset.view + '.png';
+        };
+    </script>
+  </body>
+</html>

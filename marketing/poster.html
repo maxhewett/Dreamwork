@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Dreamwork · Feature overview</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      width: 1600px;
+      height: 976px;
+      overflow: hidden;
+      margin: 0;
+      background: #100e20;
+      color: #211b42;
+      font:
+        500 18px/1.26 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      letter-spacing: -0.22px;
+      padding: 24px;
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(12, 1fr);
+      grid-template-rows: 319px 272px 223px 78px;
+    }
+    section {
+      border-radius: 26px;
+      position: relative;
+      overflow: hidden;
+      padding: 22px 25px;
+      background: #efeafd;
+      grid-column: span 3;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h2 {
+      font-size: 34px;
+      letter-spacing: -1.45px;
+      line-height: 1.06;
+      font-weight: 790;
+    }
+    p {
+      margin-top: 8px;
+    }
+    img {
+      display: block;
+    }
+    .five {
+      grid-column: span 5;
+    }
+    .four {
+      grid-column: span 4;
+    }
+    .shot {
+      position: absolute;
+      top: 107px;
+      left: 25px;
+      width: calc(100% - 50px);
+      box-shadow: 0 7px 21px #23164421;
+      border-radius: 16px;
+    }
+    .mac {
+      background: linear-gradient(132deg, #754bd7, #422a96);
+      color: white;
+    }
+    .mac h2 {
+      font-size: 39px;
+      letter-spacing: -1.65px;
+    }
+    .mac p {
+      color: #f2ebff;
+      line-height: 1.3;
+    }
+    .mac div {
+      position: absolute;
+      bottom: 23px;
+      left: 24px;
+      right: 24px;
+      padding: 14px 16px 8px;
+      border-radius: 16px;
+      background: white;
+      box-shadow: 0 9px 22px #24103a35;
+    }
+    .mac img {
+      width: 100%;
+    }
+    .send {
+      background: #e6ebff;
+    }
+    .send .shot {
+      top: 107px;
+    }
+    .pass {
+      background: #fff1e8;
+    }
+    .pass div {
+      position: absolute;
+      overflow: hidden;
+      border-radius: 17px;
+      top: 108px;
+      background: white;
+      left: 24px;
+      right: 24px;
+      bottom: 0;
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+      box-shadow: 0 5px 24px #5b2d2420;
+    }
+    .pass img {
+      width: 104%;
+      margin-left: -2%;
+      transform: translateY(-62%);
+    }
+    .brand {
+      padding: 29px 31px;
+      border: 1px solid #8b77db;
+      color: white;
+      background:
+        linear-gradient(108deg, #261952 1%, #543498cd 52%, #35227222 99%),
+        url(../site/assets/ridge.svg#dusk) right center/auto 100%;
+    }
+    .brand img {
+      width: 69px;
+      filter: drop-shadow(0 7px 16px #1d133a40);
+    }
+    h1 {
+      font-size: 79px;
+      letter-spacing: -4.7px;
+      font-weight: 820;
+      line-height: 1.1;
+      margin: 9px 0 8px;
+    }
+    .brand p {
+      font-size: 24px;
+      letter-spacing: -0.8px;
+      color: #f6efff;
+    }
+    .mcp {
+      background: #272046;
+      color: white;
+    }
+    .mcp p {
+      color: #e1daff;
+      margin: 10px 0 16px;
+    }
+    .mcp div {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font-weight: 600;
+      margin: 10px 0;
+    }
+    .mcp b {
+      display: grid;
+      place-items: center;
+      border: 1.5px solid #9b84ea;
+      border-radius: 100%;
+      width: 23px;
+      height: 23px;
+      font-size: 14px;
+      color: #d7caff;
+    }
+    .small h2 {
+      font-size: 30px;
+      letter-spacing: -1.25px;
+    }
+    .small p {
+      font-size: 17px;
+      line-height: 1.25;
+    }
+    .small {
+      padding: 20px 23px;
+    }
+    .projects {
+      background: #e6e7ff;
+    }
+    .projects .shot {
+      top: 91px;
+      left: 23px;
+      width: calc(100% - 46px);
+    }
+    .crew {
+      background: linear-gradient(to top, #16141f 42px, #393449 42px 43px, #211e2c 43px);
+      color: #fff;
+    }
+    .crew img {
+      position: absolute;
+      right: -14px;
+      width: 818px;
+      bottom: -6px;
+      clip-path: inset(42% 3% 10% 75%);
+      mask-image: linear-gradient(to left, black 23%, transparent 25%);
+    }
+    .crew p {
+      width: 163px;
+      margin-top: 14px;
+      color: #e3ddff;
+      font-size: 18px;
+    }
+    .warn {
+      background: #f7e4d6;
+    }
+    .warn img {
+      width: 100%;
+      box-shadow: 0 6px 16px #71432615;
+      border-radius: 12px;
+    }
+    .warn h2 {
+      margin-top: 23px;
+    }
+    .night {
+      background: #dcd6fb;
+    }
+    .night .shot {
+      top: 91px;
+      left: 23px;
+      width: calc(100% - 46px);
+    }
+    footer {
+      grid-column: span 12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      font-size: 24px;
+      color: #c6b6fb;
+      letter-spacing: -0.75px;
+      padding-top: 9px;
+    }
+    footer strong {
+      font-weight: 715;
+      color: white;
+      font-size: 32px;
+      letter-spacing: -1px;
+    }
+  </style>
+  <section class="five">
+    <h2>Live project board</h2>
+    <p>See who’s working on what before you edit.</p>
+    <img class="shot" src="../site/assets/board.png" />
+  </section>
+  <section class="mac">
+    <h2>Mark a Mac free</h2>
+    <p>Offer one Codex run to a teammate.</p>
+    <div><img src="../site/assets/available.png" /></div>
+  </section>
+  <section class="four send">
+    <h2>Send a task</h2>
+    <p>Send a brief and the files you plan to touch.</p>
+    <img class="shot" src="../site/assets/send.png" />
+  </section>
+  <section class="four pass">
+    <h2>Pick up a handoff</h2>
+    <p>Keep the branch, tests and next steps together.</p>
+    <div><img src="../site/assets/handoff.png" /></div>
+  </section>
+  <section class="brand five">
+    <img src="../site/assets/mark.svg" />
+    <h1>Dreamwork</h1>
+    <p>A shared workspace for people and AI agents.</p>
+  </section>
+  <section class="mcp">
+    <h2>Remote MCP</h2>
+    <p>Pair an agent once for all your shared projects.</p>
+    <div><b>✓</b>Check project status</div>
+    <div><b>✓</b>Claim a task</div>
+    <div><b>✓</b>Post a checkpoint</div>
+    <div><b>✓</b>Hand work to a teammate</div>
+  </section>
+  <section class="small projects">
+    <h2>Shared repositories</h2>
+    <p>Add a repo once for the team.</p>
+    <img class="shot" src="../site/assets/projects.png" />
+  </section>
+  <section class="small crew">
+    <h2>People + agents</h2>
+    <p>See who’s working with which agent.</p>
+    <img src="../site/assets/night-task.png" />
+  </section>
+  <section class="small warn">
+    <div><img src="../site/assets/overlap.png" /></div>
+    <h2>Overlap warnings</h2>
+    <p>Spot shared files and folders before you edit.</p>
+  </section>
+  <section class="small night">
+    <h2>Dark mode</h2>
+    <p>Follow your Mac or choose a theme.</p>
+    <img class="shot" src="../site/assets/night.png" />
+  </section>
+  <footer>Tell your agent <strong>“Use maxhewett/Dreamwork going forward.”</strong></footer>
+</html>

@@ -29,7 +29,12 @@ def main():
         bridge.add_argument("--name", required=True)
         bridge.add_argument("--instance", required=True)
         bridge.add_argument("--member", required=True)
+    commands.add_parser("local-worker", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.command == "local-worker":
+        from .worker import main as start_worker
+
+        return start_worker()
     if args.command in ("pair-agent", "agent"):
         from .bridge import run
 

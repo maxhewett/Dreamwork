@@ -108,6 +108,7 @@ class Pilot(unittest.IsolatedAsyncioTestCase):
                         "project_status",
                         "read_activity",
                         "claim_task",
+                        "send_task",
                         "post_checkpoint",
                         "handoff_task",
                     },

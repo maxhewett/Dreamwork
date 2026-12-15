@@ -738,8 +738,116 @@ function updateBoard(before) {
         });
     }
 }
+const macIcon =
+  '<svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect x="2" y="7" width="32" height="22" rx="7" fill="currentColor" opacity=".13"/><rect x="2" y="7" width="32" height="22" rx="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 20h30M9 24.5h5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"/><circle cx="27" cy="24.5" r="1.7" fill="#23b983"/></svg>';
+function machines() {
+  const rows = (data.macs || [])
+    .map((m) => {
+      const free = m.state === 'free';
+      const canSend = free && m.sender === data.me.id;
+      const person = data.members.find((u) => u.id === m.sender);
+      return `<div class="machineRow">${macIcon}<div><strong>${esc(m.label)}</strong>
+      <small>${esc(m.name)} · Codex</small></div><span class="availability ${free ? 'free' : ''}">${free ? 'Free' : 'Busy'}</span></div>
+      <div class="macAction"><span>${free ? 'One task for ' + esc(person?.name) : 'Working on #' + m.task_id}</span>
+      ${canSend ? btn('sendTask', 'Send task ' + icon('arrow', 14), 'primary', m.id) : !free ? btn('detail', 'View task', 'link', m.task_id) : ''}</div>`;
+    })
+    .join('');
+  const local = !!window.webkit?.messageHandlers?.work;
+  const button =
+    local && !data.macs?.some((m) => m.receiver === data.me.id)
+      ? btn('freeMac', 'Mark this Mac free', 'link')
+      : '';
+  if (!rows && !local) return '';
+  return `<div class="macList"><div class="row between"><h2>Build Macs</h2>${button}</div>${rows || '<p class="muted">No Macs available</p>'}</div>`;
+}
+function offerMac() {
+  if (!data.project.repository) {
+    return show(
+      'Link a repository',
+      '<p>Link a GitHub repository in Members before offering a Mac.</p>',
+    );
+  }
+  form(
+    'Mark this Mac free',
+    field('label', 'Name on the board', 'Build Mac', true) +
+      '<label for="trusted">Accept one task from</label><button type="button" id="trusted"></button><input type="hidden" name="sender">' +
+      '<p class="muted">Choose a trusted teammate. They or their agents can start one Codex run in the next 15 minutes using your account. You’ll confirm the local repository on this Mac.</p>',
+    'Choose repository…',
+    async (values) => {
+      if (!values.sender) throw new Error('Select a teammate first.');
+      const member = data.members.find((m) => m.id === values.sender);
+      window.webkit.messageHandlers.work.postMessage({
+        ...values,
+        person: member.name,
+        project: data.project.id,
+        repository: data.project.repository,
+      });
+      modal.close();
+    },
+  );
+  choice(
+    $('#trusted'),
+    'Trusted teammate',
+    Object.fromEntries([
+      ['', 'Choose a teammate'],
+      ...data.members.map((m) => [m.id, m.name + (m.id === data.me.id ? ' (you)' : '')]),
+    ]),
+    '',
+    (value) => {
+      $('input[name=sender]').value = value;
+    },
+  );
+}
+function sendTask(id) {
+  const mac = data.macs.find((m) => m.id === id);
+  if (!mac) throw new Error('This Mac is no longer free.');
+  form(
+    'Send to ' + mac.label,
+    '<div class="machineRow">' +
+      macIcon +
+      '<div><strong>' +
+      esc(mac.name) +
+      ' · Codex</strong><small>Starting at ' +
+      esc(mac.revision.slice(0, 8)) +
+      '</small></div><span class="availability free">Free</span></div>' +
+      field('title', 'Task title', '', true) +
+      field('summary', 'What should the agent do?', '', true, true) +
+      field('paths', 'Planned files or folders · one per line', '', false, true) +
+      '<div id="preview"></div><p class="muted">Uses one run on the receiving Mac. The owner reviews changes locally before sharing them.</p>',
+    'Send task',
+    async (values) => {
+      const result = await api('dispatch', {
+        ...values,
+        mac: id,
+        paths: values.paths
+          .split('\n')
+          .map((p) => p.trim())
+          .filter(Boolean),
+      });
+      modal.close();
+      await refresh(true);
+      if (result.warnings.length) detail(result.task);
+      else toast('Sent to ' + mac.label);
+    },
+  );
+  $('dialog [name=paths]').oninput = preview;
+}
+function delegated(t) {
+  const d = t.delegation;
+  if (!d) return '';
+  const label = {
+    queued: 'Queued',
+    running: 'Running',
+    review: 'Ready for local review',
+    failed: 'Run failed',
+    expired: 'Connection lost',
+    stopped: 'Stopped',
+  }[d.state];
+  return `<p class="runInfo">${icon('agent')} ${esc(d.label)} · ${label} · from ${esc(d.sender.name)}</p>`;
+}
+
 function timeline() {
-  return `<div class="row between"><h2>Activity</h2><span id="live" class="${liveState === 'Live' ? 'online' : ''}" role="status" title="Connection to project updates">${liveState}</span></div>${feed(events.slice(0, 5))}<a class="link view" href="#activity">View all activity ${icon('arrow')}</a>`;
+  return `${machines()}<div class="row between"><h2>Activity</h2><span id="live" class="${liveState === 'Live' ? 'online' : ''}" role="status" title="Connection to project updates">${liveState}</span></div>${feed(events.slice(0, 5))}<a class="link view" href="#activity">View all activity ${icon('arrow')}</a>`;
 }
 function overview() {
   const items = visibleTasks();
@@ -784,7 +892,7 @@ function card(t) {
     <div class="row between"><div class="row">${badge(t)}<span class="muted">#${t.id}</span></div>${elapsed(t.updated_at)}</div>
     <div class="copy"><h3>${btn('detail', esc(t.title), 'bare', t.id)}</h3>
     ${t.summary ? `<p>${esc(t.summary)}</p>` : ''}
-    ${files(t, 3)}${warning(t)}
+    ${delegated(t)}${files(t, 3)}${warning(t)}
     <div class="foot row">${person}<div class="small">${t.branch ? icon('branch', 15) + esc(t.branch) : ''}
     ${t.draft_pr ? link(t.draft_pr, icon('pr', 15) + ' Draft #' + t.draft_pr.split('/').filter(Boolean).pop()) : ''}${action}</div></div></div>${crew(t)}</article>`;
 }
@@ -810,6 +918,14 @@ function feed(list, full = false) {
   const verbs = {
     changed_profile: 'updated their profile',
     created: 'created',
+    delegated: 'sent a task to a Mac',
+    mac_free: 'made available',
+    mac_closed: 'stopped offering',
+    mac_running: 'started',
+    mac_expired: 'lost contact on',
+    mac_review: 'finished a run for local review on',
+    mac_failed: 'reported a failed run on',
+    mac_stopped: 'stopped the run on',
     claimed: 'claimed',
     handed_off: 'handed off',
     checkpoint: 'posted a checkpoint on',
@@ -908,7 +1024,10 @@ function credentials(invite) {
   );
 }
 function detail(t) {
-  const mine = t.assignee?.id === data.me.id && t.state === 'active';
+  const mine =
+    t.assignee?.id === data.me.id &&
+    t.state === 'active' &&
+    !['queued', 'running'].includes(t.delegation?.state);
   const actions = mine
     ? btn('complete', 'Complete', '', t.id) +
       btn('handoff', 'Hand off', '', t.id) +
@@ -919,7 +1038,7 @@ function detail(t) {
   show(
     `#${t.id} · ${t.title}`,
     `${badge(t)}<p class="small">${t.state === 'active' ? 'Assigned to' : 'Last updated by'} ${esc(t.updated_by.name)} ${agent(t.assignee || t.updated_by)} ${elapsed(t.updated_at)}</p>
-    <p>${esc(t.summary)}</p>${files(t)}${warning(t)}${details(t)}<div class="actions">${actions}</div>`,
+    ${delegated(t)}<p>${esc(t.summary)}</p>${files(t)}${warning(t)}${details(t)}<div class="actions">${actions}</div>`,
   );
   draftTask = t;
 }
@@ -1057,6 +1176,10 @@ document.addEventListener('click', async (e) => {
         if ($('#agentRequests')) modal.close();
         await refresh(true);
         return toast(action === 'allow' ? 'Connection approved' : 'Request declined');
+      case 'freeMac':
+        return offerMac();
+      case 'sendTask':
+        return sendTask(button.dataset.id);
       case 'projects':
         if (data.me.person) await syncTeam();
         return projectList();

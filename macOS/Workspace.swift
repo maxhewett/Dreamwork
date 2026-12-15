@@ -82,7 +82,104 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
     else { return }
     requestCount = items.count
   }
+  @Published var workerMessage = ""
+  @Published var workerActive = false
+  private var worker: Process?
+  private var permit: URL?
+  var runsFolder: URL { connection.folder.appendingPathComponent("Runs") }
+
+  func stopWorker() {
+    if let permit { try? FileManager.default.removeItem(at: permit) }
+    if workerActive { workerMessage = "Stopping this Mac…" }
+  }
+
+  private func offer(_ body: [String: String], vault: URL) {
+    guard !workerActive, !busy, !stopping, !configuring,
+      let repo = body["repository"], let sender = body["sender"], let person = body["person"],
+      let project = body["project"], let label = body["label"],
+      let bytes = try? Data(contentsOf: vault),
+      let session = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+      let key = session["active"] as? String, !key.isEmpty, session["current"] as? String == project
+    else { return }
+    let codexPaths = [
+      "/opt/homebrew/bin/codex", "/usr/local/bin/codex",
+      "/Applications/Codex.app/Contents/Resources/codex",
+      "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+    ]
+    guard let codex = codexPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else {
+      workerMessage = "Install and sign in to Codex CLI on this Mac first."
+      return
+    }
+    let chooser = NSOpenPanel()
+    chooser.canChooseDirectories = true
+    chooser.canChooseFiles = false
+    chooser.prompt = "Select checkout"
+    chooser.message =
+      "Choose the trusted local checkout of \(repo). Dreamwork will copy its committed HEAD."
+    guard chooser.runModal() == .OK, let source = chooser.url else { return }
+    let consent = NSAlert()
+    consent.messageText = "Make this Mac free for \(person)?"
+    consent.informativeText = """
+      Allow \(person) or their agent to start one Codex run for \(repo) in the next 15 minutes. Only allow a trusted teammate.
+
+      Codex uses your account and may read local files. It works in a separate clone for up to 20 minutes. Dreamwork shares the Mac label, starting commit and run status. Review edits and logs locally before sharing.
+      """
+    consent.addButton(withTitle: "Cancel")
+    consent.addButton(withTitle: "Mark free")
+    guard consent.runModal() == .alertSecondButtonReturn, !workerActive else { return }
+    let id = UUID().uuidString.lowercased()
+    let permission = connection.folder.appendingPathComponent(id + ".permit")
+    var config: [String: Any] = [
+      "source": source.path, "repository": repo, "sender": sender, "person": person,
+      "project": project,
+      "key": key, "label": label, "port": Int(settings.port) ?? 8767,
+      "destination": runsFolder.appendingPathComponent(id).path,
+      "codex": codex, "permit": permission.path,
+    ]
+    if settings.remote { config["host"] = settings.local.host }
+    do {
+      try savePrivate(Data(), to: permission)
+      let data = try JSONSerialization.data(withJSONObject: config)
+      let p = Process()
+      let pipe = Pipe()
+      p.executableURL = connection.service
+      p.arguments = ["local-worker"]
+      p.standardInput = pipe
+      p.standardOutput = FileHandle.nullDevice
+      p.standardError = FileHandle.nullDevice
+      p.terminationHandler = { proc in
+        let code = proc.terminationStatus
+        Task { @MainActor in
+          try? FileManager.default.removeItem(at: permission)
+          self.permit = nil
+          self.worker = nil
+          self.workerActive = false
+          switch code {
+          case 0: self.workerMessage = "Codex finished. Review the local clone and log in Runs."
+          case 3: self.workerMessage = "This Mac is no longer free."
+          case 4:
+            self.workerMessage = "Check the selected repository, its GitHub origin and teammate."
+          default:
+            self.workerMessage =
+              "The run could not finish. Check the checkout, connection and Codex login."
+          }
+        }
+      }
+      try p.run()
+      worker = p
+      permit = permission
+      workerActive = true
+      workerMessage = "\(label) · One Codex task for \(person) on \(repo)"
+      try pipe.fileHandleForWriting.write(contentsOf: data)
+      try pipe.fileHandleForWriting.close()
+    } catch {
+      try? FileManager.default.removeItem(at: permission)
+      workerMessage = "Could not start the local worker."
+    }
+  }
+
   func shutdown() {
+    stopWorker()
     stopping = true
     if let pending {
       try? FileManager.default.removeItem(at: pending.deletingLastPathComponent())
@@ -123,6 +220,8 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
         status = ""
         return
       }
+      stopWorker()
+      board?.configuration.userContentController.removeScriptMessageHandler(forName: "work")
       board?.configuration.userContentController.removeScriptMessageHandler(forName: "membership")
       minimizeHost = config.mode == .host && (board == nil || settings.mode != .host)
       board = nil
@@ -144,6 +243,7 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
       webConfig.websiteDataStore = .default()
       let scripts = webConfig.userContentController
       scripts.add(self, name: "membership")
+      scripts.add(self, name: "work")
       if let session {
         let js = """
           if(location.origin === '\(config.local.absoluteString)' && !sessionStorage.getItem('dreamwork')){
@@ -223,6 +323,13 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
       let vault = membershipFile, JSONSerialization.isValidJSONObject(message.body)
     else { return }
     do {
+      if message.name == "work" {
+        if let body = message.body as? [String: String] { offer(body, vault: vault) }
+        return
+      }
+      if let session = message.body as? [String: Any], session["active"] as? String == "" {
+        stopWorker()
+      }
       let bytes = try JSONSerialization.data(withJSONObject: message.body)
       try savePrivate(bytes, to: vault)
     } catch { status = "Could not save your workspace keys." }
@@ -252,7 +359,7 @@ final class Workspace: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
   }
   private var installing = false
   func install() async {
-    guard let staged = pending, !stopping, !installing else { return }
+    guard let staged = pending, !workerActive, !stopping, !installing else { return }
     installing = true
     defer { installing = false }
     updateStatus = "Update ready. Waiting for open forms to close."
